@@ -4,7 +4,7 @@
 
 A tool that checks some security headers in the first response from an authorised web address. It can also show cookie settings without revealing their values.
 
-## Français
+## French
 
 Un outil qui vérifie certains en-têtes de sécurité dans la première réponse d’une adresse web autorisée. Il peut aussi afficher les paramètres des cookies sans révéler leurs valeurs.
 
