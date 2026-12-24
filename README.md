@@ -1,6 +1,12 @@
 # CLUTCH-WebAudit
 
-Inspect HTTP security headers on an authorized URL.
+## English
+
+A tool that checks some security headers in the first response from an authorised web address. It can also show cookie settings without revealing their values.
+
+## Français
+
+Un outil qui vérifie certains en-têtes de sécurité dans la première réponse d’une adresse web autorisée. Il peut aussi afficher les paramètres des cookies sans révéler leurs valeurs.
 
 ## Usage
 ```sh
@@ -20,3 +26,5 @@ status 2 indicates invalid arguments. Run the tests with
 The cookie option adds a list of cookie names with Secure, HttpOnly, SameSite,
 and domain-scope attributes. The report excludes cookie values and does not
 send additional requests. Malformed cookie headers are counted separately.
+
+— **CLUTCH0x**
