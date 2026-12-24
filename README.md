@@ -1,10 +1,10 @@
 # CLUTCH-WebAudit
 
-### English · Read a response header
+### 🇬🇧 English · Read a response header
 
 Try a local web server and look at the first response. For example, check whether it sends `Content-Security-Policy`. If you want to inspect cookies, add `--cookies` to see options such as Secure and HttpOnly.
 
-### French · Que renvoie le serveur ?
+### 🇫🇷 French · Que renvoie le serveur ?
 
 Le rapport affiche les en-têtes repérés dans la première réponse. Avec l’option cookies, il montre leurs paramètres de sécurité sans afficher leurs valeurs. Une redirection reste visible comme première réponse.
 
