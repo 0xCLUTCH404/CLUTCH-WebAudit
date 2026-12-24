@@ -1,12 +1,12 @@
 # CLUTCH-WebAudit
 
-## English
+### English · Read a response header
 
-A tool that checks some security headers in the first response from an authorised web address. It can also show cookie settings without revealing their values.
+Try a local web server and look at the first response. For example, check whether it sends `Content-Security-Policy`. If you want to inspect cookies, add `--cookies` to see options such as Secure and HttpOnly.
 
-## French
+### French · Que renvoie le serveur ?
 
-Un outil qui vérifie certains en-têtes de sécurité dans la première réponse d’une adresse web autorisée. Il peut aussi afficher les paramètres des cookies sans révéler leurs valeurs.
+Le rapport affiche les en-têtes repérés dans la première réponse. Avec l’option cookies, il montre leurs paramètres de sécurité sans afficher leurs valeurs. Une redirection reste visible comme première réponse.
 
 ## Usage
 ```sh
