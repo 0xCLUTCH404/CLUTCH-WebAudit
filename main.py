@@ -70,8 +70,8 @@ def header_findings(url: str, status: int, headers: Message) -> list[dict[str, s
         if hsts is None:
             add("hsts-missing", "HTTPS response has no Strict-Transport-Security header.")
         else:
-            match = re.search(r"(?:^|;)\s*max-age\s*=\s*(\d+)\s*(?:;|$)", hsts, re.I)
-            if match is None or int(match.group(1)) == 0:
+            match = re.search(r'(?:^|;)\s*max-age\s*=\s*("?)([0-9]+)\1\s*(?:;|$)', hsts, re.I)
+            if match is None or not match.group(2).strip("0"):
                 add("hsts-inactive", "HSTS has no positive max-age directive.")
 
     if headers.get("X-Content-Type-Options", "").strip().lower() != "nosniff":
@@ -80,8 +80,10 @@ def header_findings(url: str, status: int, headers: Message) -> list[dict[str, s
     if headers.get("Referrer-Policy") is None:
         add("referrer-policy-missing", "No Referrer-Policy header is present.")
 
-    content_type = headers.get_content_type().lower()
-    if status < 300 and content_type in {"text/html", "application/xhtml+xml"}:
+    content_type = headers.get("Content-Type", "").partition(";")[0].strip().lower()
+    if 200 <= status < 300 and status not in {204, 205} and content_type in {
+        "text/html", "application/xhtml+xml",
+    }:
         if headers.get("Content-Security-Policy") is None:
             add("csp-missing", "HTML response has no enforcing Content-Security-Policy header.")
     return findings

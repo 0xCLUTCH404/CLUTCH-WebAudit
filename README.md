@@ -30,7 +30,8 @@ send additional requests. Malformed cookie headers are counted separately.
 
 `--findings` adds rule identifiers for missing or inactive HSTS on HTTPS,
 missing `nosniff` and Referrer-Policy, and missing enforcing CSP on a successful
-HTML response. It checks only the first response and does not prove that a
+response explicitly declared as HTML or XHTML and eligible to carry a body.
+It checks only the first response and does not prove that a
 missing header is exploitable. HSTS is not assessed for HTTP URLs, and CSP is
 not assessed for redirects or non-HTML responses. Review each finding in the
 context of the application.
