@@ -67,6 +67,21 @@ class AuditTests(unittest.TestCase):
         self.assertEqual([x["rule"] for x in header_findings("https://example.test/", 200, headers)],
                          ["hsts-inactive"])
 
+    def test_hsts_max_age_handles_quoted_and_large_values(self) -> None:
+        for value, inactive in (
+            ('"31536000"', False),
+            ('"000"', True),
+            ("0" * 5000, True),
+            ("9" * 5000, False),
+            ("١", True),
+            ('"42', True),
+        ):
+            with self.subTest(length=len(value), prefix=value[:8]):
+                headers = Message()
+                headers["Strict-Transport-Security"] = f"max-age={value}; includeSubDomains"
+                findings = header_findings("https://example.test/", 204, headers)
+                self.assertEqual(any(item["rule"] == "hsts-inactive" for item in findings), inactive)
+
     def test_extracts_supported_headers_case_insensitively(self) -> None:
         result = audit({"cOnTeNt-SeCuRiTy-PoLiCy": "default-src 'self'", "Cookie": "secret"})
         self.assertEqual(result["Content-Security-Policy"], "default-src 'self'")
