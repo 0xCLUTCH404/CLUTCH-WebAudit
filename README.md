@@ -36,3 +36,9 @@ not assessed for redirects or non-HTML responses. Review each finding in the
 context of the application.
 
 — **CLUTCH0x**
+
+## Documentation and contributing
+
+- [Architecture](ARCHITECTURE.md) · [Technical guide](docs/technical-guide.md)
+- [Security policy](SECURITY.md) · [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md)
+- [CI runs](https://github.com/0xCLUTCH404/CLUTCH-WebAudit/actions)
