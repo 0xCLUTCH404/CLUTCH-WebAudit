@@ -107,6 +107,7 @@ def main() -> None:
     parser.add_argument("url", type=validate_url)
     parser.add_argument("--cookies", action="store_true", help="Include cookie attributes without their values")
     parser.add_argument("--findings", action="store_true", help="Include contextual header findings")
+    parser.add_argument("--status", action="store_true", help="Include the initial HTTP response status")
     args = parser.parse_args()
     opener = build_opener(InspectRedirectResponse)
     try:
@@ -117,7 +118,9 @@ def main() -> None:
         parser.exit(1, "Could not retrieve an HTTP response for the requested URL.\n")
     with response:
         headers = audit(response.headers)
-        report = {"headers": headers} if args.cookies or args.findings else headers
+        report = {"headers": headers} if args.cookies or args.findings or args.status else headers
+        if args.status:
+            report["status"] = response.status
         if args.cookies:
             report.update(audit_cookies(response.headers))
         if args.findings:

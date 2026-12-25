@@ -20,6 +20,10 @@ credentials. The CLI reports headers from the initial response, including
 redirect and error responses. Redirects require a separate, explicitly
 authorized invocation. Missing headers appear as `null`.
 
+Use `--status` to include the numeric HTTP status alongside the `headers`
+object. This reports the initial response even when it is a redirect or an
+HTTP error.
+
 Exit status 1 indicates that an HTTP response could not be retrieved. Exit
 status 2 indicates invalid arguments. Run the tests with
 `python -m unittest -v`.
