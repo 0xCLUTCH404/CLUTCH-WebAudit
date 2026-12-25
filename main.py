@@ -70,8 +70,8 @@ def header_findings(url: str, status: int, headers: Message) -> list[dict[str, s
         if hsts is None:
             add("hsts-missing", "HTTPS response has no Strict-Transport-Security header.")
         else:
-            match = re.search(r"(?:^|;)\s*max-age\s*=\s*(\d+)\s*(?:;|$)", hsts, re.I)
-            if match is None or int(match.group(1)) == 0:
+            match = re.search(r'(?:^|;)\s*max-age\s*=\s*("?)([0-9]+)\1\s*(?:;|$)', hsts, re.I)
+            if match is None or not match.group(2).strip("0"):
                 add("hsts-inactive", "HSTS has no positive max-age directive.")
 
     if headers.get("X-Content-Type-Options", "").strip().lower() != "nosniff":
