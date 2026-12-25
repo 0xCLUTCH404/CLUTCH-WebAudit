@@ -24,6 +24,24 @@ def run_cli(url: str) -> subprocess.CompletedProcess[str]:
 
 
 class AuditTests(unittest.TestCase):
+    def test_csp_finding_requires_a_successful_html_representation(self) -> None:
+        for status, content_type, expected in (
+            (200, "Text/HTML; charset=utf-8", True),
+            (200, "application/xhtml+xml", True),
+            (200, "application/json", False),
+            (200, None, False),
+            (200, "text", False),
+            (103, "text/html", False),
+            (204, "text/html", False),
+            (205, "text/html", False),
+        ):
+            with self.subTest(status=status, content_type=content_type):
+                headers = Message()
+                if content_type is not None:
+                    headers["Content-Type"] = content_type
+                findings = header_findings("http://example.test/", status, headers)
+                self.assertEqual(any(item["rule"] == "csp-missing" for item in findings), expected)
+
     def test_findings_use_scheme_status_and_content_type(self) -> None:
         headers = Message()
         headers.add_header("Content-Type", "text/html; charset=utf-8")
