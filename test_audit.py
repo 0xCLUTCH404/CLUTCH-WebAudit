@@ -147,7 +147,7 @@ class AuditTests(unittest.TestCase):
                     capture_output=True, text=True, check=False, timeout=15,
                 )
                 findings_report = subprocess.run(
-                    [sys.executable, str(SCRIPT), url, "--findings"],
+                    [sys.executable, str(SCRIPT), url, "--findings", "--status"],
                     capture_output=True, text=True, check=False, timeout=15,
                 )
             finally:
@@ -159,6 +159,7 @@ class AuditTests(unittest.TestCase):
         self.assertEqual(json.loads(cookie_report.stdout)["cookies"][0]["http_only"], True)
         self.assertNotIn("fixture-secret", cookie_report.stdout)
         self.assertEqual(findings_report.returncode, 0, findings_report.stderr)
+        self.assertEqual(json.loads(findings_report.stdout)["status"], 302)
         self.assertEqual([x["rule"] for x in json.loads(findings_report.stdout)["findings"]],
                          ["nosniff-missing"])
         self.assertEqual(requests, ["/start", "/start", "/start"])
