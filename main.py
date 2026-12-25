@@ -58,6 +58,35 @@ def audit_cookies(headers: Message) -> dict:
     return {"cookies": cookies, "malformed_set_cookie": malformed}
 
 
+def header_findings(url: str, status: int, headers: Message) -> list[dict[str, str]]:
+    """Report a small set of observable header gaps, without claiming exploitability."""
+    findings: list[dict[str, str]] = []
+
+    def add(rule: str, detail: str) -> None:
+        findings.append({"rule": rule, "detail": detail})
+
+    if urlsplit(url).scheme == "https":
+        hsts = headers.get("Strict-Transport-Security")
+        if hsts is None:
+            add("hsts-missing", "HTTPS response has no Strict-Transport-Security header.")
+        else:
+            match = re.search(r"(?:^|;)\s*max-age\s*=\s*(\d+)\s*(?:;|$)", hsts, re.I)
+            if match is None or int(match.group(1)) == 0:
+                add("hsts-inactive", "HSTS has no positive max-age directive.")
+
+    if headers.get("X-Content-Type-Options", "").strip().lower() != "nosniff":
+        add("nosniff-missing", "X-Content-Type-Options is not set to nosniff.")
+
+    if headers.get("Referrer-Policy") is None:
+        add("referrer-policy-missing", "No Referrer-Policy header is present.")
+
+    content_type = headers.get_content_type().lower()
+    if status < 300 and content_type in {"text/html", "application/xhtml+xml"}:
+        if headers.get("Content-Security-Policy") is None:
+            add("csp-missing", "HTML response has no enforcing Content-Security-Policy header.")
+    return findings
+
+
 def validate_url(url: str) -> str:
     if any(char.isspace() or ord(char) < 32 or ord(char) == 127 for char in url):
         raise argparse.ArgumentTypeError("URL contains whitespace or control characters")
@@ -75,6 +104,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Inspect HTTP response headers for one authorized URL.")
     parser.add_argument("url", type=validate_url)
     parser.add_argument("--cookies", action="store_true", help="Include cookie attributes without their values")
+    parser.add_argument("--findings", action="store_true", help="Include contextual header findings")
     args = parser.parse_args()
     opener = build_opener(InspectRedirectResponse)
     try:
@@ -85,7 +115,11 @@ def main() -> None:
         parser.exit(1, "Could not retrieve an HTTP response for the requested URL.\n")
     with response:
         headers = audit(response.headers)
-        report = {"headers": headers, **audit_cookies(response.headers)} if args.cookies else headers
+        report = {"headers": headers} if args.cookies or args.findings else headers
+        if args.cookies:
+            report.update(audit_cookies(response.headers))
+        if args.findings:
+            report["findings"] = header_findings(args.url, response.status, response.headers)
         print(json.dumps(report, indent=2))
 
 

@@ -7,7 +7,7 @@ from email.message import Message
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from main import audit, audit_cookies
+from main import audit, audit_cookies, header_findings
 
 
 SCRIPT = Path(__file__).with_name("main.py")
@@ -24,6 +24,31 @@ def run_cli(url: str) -> subprocess.CompletedProcess[str]:
 
 
 class AuditTests(unittest.TestCase):
+    def test_findings_use_scheme_status_and_content_type(self) -> None:
+        headers = Message()
+        headers.add_header("Content-Type", "text/html; charset=utf-8")
+        rules = {item["rule"] for item in header_findings("https://example.test/", 200, headers)}
+        self.assertEqual(rules, {
+            "hsts-missing", "nosniff-missing", "referrer-policy-missing", "csp-missing",
+        })
+        rules = {item["rule"] for item in header_findings("http://example.test/", 302, headers)}
+        self.assertEqual(rules, {"nosniff-missing", "referrer-policy-missing"})
+
+    def test_findings_accept_active_headers_and_flag_disabled_hsts(self) -> None:
+        headers = Message()
+        for key, value in (
+            ("Content-Type", "application/xhtml+xml"),
+            ("Strict-Transport-Security", "max-age=31536000; includeSubDomains"),
+            ("X-Content-Type-Options", "nosniff"),
+            ("Referrer-Policy", "strict-origin-when-cross-origin"),
+            ("Content-Security-Policy", "default-src 'self'"),
+        ):
+            headers.add_header(key, value)
+        self.assertEqual(header_findings("https://example.test/", 200, headers), [])
+        headers.replace_header("Strict-Transport-Security", "max-age=0")
+        self.assertEqual([x["rule"] for x in header_findings("https://example.test/", 200, headers)],
+                         ["hsts-inactive"])
+
     def test_extracts_supported_headers_case_insensitively(self) -> None:
         result = audit({"cOnTeNt-SeCuRiTy-PoLiCy": "default-src 'self'", "Cookie": "secret"})
         self.assertEqual(result["Content-Security-Policy"], "default-src 'self'")
@@ -88,6 +113,10 @@ class AuditTests(unittest.TestCase):
                     [sys.executable, str(SCRIPT), url, "--cookies"],
                     capture_output=True, text=True, check=False, timeout=15,
                 )
+                findings_report = subprocess.run(
+                    [sys.executable, str(SCRIPT), url, "--findings"],
+                    capture_output=True, text=True, check=False, timeout=15,
+                )
             finally:
                 server.shutdown()
                 worker.join()
@@ -96,4 +125,7 @@ class AuditTests(unittest.TestCase):
         self.assertEqual(cookie_report.returncode, 0, cookie_report.stderr)
         self.assertEqual(json.loads(cookie_report.stdout)["cookies"][0]["http_only"], True)
         self.assertNotIn("fixture-secret", cookie_report.stdout)
-        self.assertEqual(requests, ["/start", "/start"])
+        self.assertEqual(findings_report.returncode, 0, findings_report.stderr)
+        self.assertEqual([x["rule"] for x in json.loads(findings_report.stdout)["findings"]],
+                         ["nosniff-missing"])
+        self.assertEqual(requests, ["/start", "/start", "/start"])
