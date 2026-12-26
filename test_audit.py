@@ -3,11 +3,12 @@ import subprocess
 import sys
 import threading
 import unittest
+from unittest.mock import patch
 from email.message import Message
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from main import audit, audit_cookies, header_findings
+from main import audit, audit_cookies, header_findings, main
 
 
 SCRIPT = Path(__file__).with_name("main.py")
@@ -117,6 +118,22 @@ class AuditTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 2)
                 self.assertEqual(result.stdout, "")
                 self.assertNotIn("name:secret", result.stderr)
+
+    def test_timeout_is_validated_and_forwarded(self) -> None:
+        url = "https://example.test/"
+        with patch("main.build_opener") as build_opener, patch("sys.stderr"):
+            with patch("sys.argv", ["main.py", url, "--timeout", "0"]):
+                with self.assertRaises(SystemExit) as failure:
+                    main()
+                self.assertEqual(failure.exception.code, 2)
+                build_opener.assert_not_called()
+            opener = build_opener.return_value
+            opener.open.side_effect = TimeoutError
+            with patch("sys.argv", ["main.py", url, "--timeout", "3"]):
+                with self.assertRaises(SystemExit) as failure:
+                    main()
+                self.assertEqual(failure.exception.code, 1)
+                opener.open.assert_called_once_with(url, timeout=3)
 
     def test_returns_first_response_headers_without_following_redirect(self) -> None:
         requests: list[str] = []

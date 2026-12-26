@@ -24,6 +24,9 @@ Use `--status` to include the numeric HTTP status alongside the `headers`
 object. This reports the initial response even when it is a redirect or an
 HTTP error.
 
+Use `--timeout SECONDS` to set the socket timeout between 1 and 300 seconds.
+The default is 10 seconds.
+
 Exit status 1 indicates that an HTTP response could not be retrieved. Exit
 status 2 indicates invalid arguments. Run the tests with
 `python -m unittest -v`.
