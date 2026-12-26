@@ -84,8 +84,8 @@ def header_findings(url: str, status: int, headers: Message) -> list[dict[str, s
     if 200 <= status < 300 and status not in {204, 205} and content_type in {
         "text/html", "application/xhtml+xml",
     }:
-        if headers.get("Content-Security-Policy") is None:
-            add("csp-missing", "HTML response has no enforcing Content-Security-Policy header.")
+        if not any(value.strip() for value in headers.get_all("Content-Security-Policy", [])):
+            add("csp-missing", "HTML response has no nonblank Content-Security-Policy header.")
     return findings
 
 
