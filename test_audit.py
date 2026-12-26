@@ -52,6 +52,16 @@ class AuditTests(unittest.TestCase):
         headers.add_header("Content-Security-Policy", "default-src 'self'")
         self.assertNotIn("csp-missing", {item["rule"] for item in header_findings(url, 200, headers)})
 
+    def test_blank_referrer_policy_does_not_count_as_present(self) -> None:
+        headers = Message()
+        headers["Referrer-Policy"] = "  "
+        url = "https://example.test/"
+        self.assertIn("referrer-policy-missing",
+                      {item["rule"] for item in header_findings(url, 200, headers)})
+        headers.add_header("Referrer-Policy", "no-referrer")
+        self.assertNotIn("referrer-policy-missing",
+                         {item["rule"] for item in header_findings(url, 200, headers)})
+
     def test_findings_use_scheme_status_and_content_type(self) -> None:
         headers = Message()
         headers.add_header("Content-Type", "text/html; charset=utf-8")
