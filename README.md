@@ -1,5 +1,7 @@
 # CLUTCH-WebAudit
 
+[![Voir la démo](https://img.shields.io/badge/Voir%20la%20d%C3%A9mo-WebAudit-70B9AE?style=for-the-badge)](#démo)
+
 ### 🇬🇧 English · Read a response header
 
 Try a local web server and look at the first response. For example, check whether it sends `Content-Security-Policy`. If you want to inspect cookies, add `--cookies` to see options such as Secure and HttpOnly.
@@ -7,6 +9,34 @@ Try a local web server and look at the first response. For example, check whethe
 ### 🇫🇷 French · Que renvoie le serveur ?
 
 Le rapport affiche les en-têtes repérés dans la première réponse. Avec l’option cookies, il montre leurs paramètres de sécurité sans afficher leurs valeurs. Une redirection reste visible comme première réponse.
+
+## Démo
+
+Depuis le dossier du dépôt, démarre un serveur HTTP de test accessible uniquement depuis ton ordinateur.
+
+```sh
+python -m http.server 8000 --bind 127.0.0.1
+```
+
+Dans un autre terminal, depuis le même dossier, inspecte la première réponse.
+
+```sh
+python main.py http://127.0.0.1:8000/ --status
+```
+
+```json
+{
+  "headers": {
+    "Content-Security-Policy": null,
+    "Strict-Transport-Security": null,
+    "X-Content-Type-Options": null,
+    "Referrer-Policy": null
+  },
+  "status": 200
+}
+```
+
+Le statut `200` indique que le serveur a répondu. Les valeurs `null` indiquent que ce serveur de test ne fournit pas ces quatre en-têtes.
 
 ## Usage
 ```sh
