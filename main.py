@@ -108,10 +108,14 @@ def main() -> None:
     parser.add_argument("--cookies", action="store_true", help="Include cookie attributes without their values")
     parser.add_argument("--findings", action="store_true", help="Include contextual header findings")
     parser.add_argument("--status", action="store_true", help="Include the initial HTTP response status")
+    parser.add_argument("--timeout", type=int, default=10, metavar="SECONDS",
+                        help="Socket timeout in seconds (1 to 300, default: 10)")
     args = parser.parse_args()
+    if not 1 <= args.timeout <= 300:
+        parser.error("--timeout must be between 1 and 300 seconds")
     opener = build_opener(InspectRedirectResponse)
     try:
-        response = opener.open(args.url, timeout=10)
+        response = opener.open(args.url, timeout=args.timeout)
     except HTTPError as exc:
         response = exc
     except (OSError, HTTPException, ValueError):
