@@ -43,6 +43,15 @@ class AuditTests(unittest.TestCase):
                 findings = header_findings("http://example.test/", status, headers)
                 self.assertEqual(any(item["rule"] == "csp-missing" for item in findings), expected)
 
+    def test_blank_csp_header_counts_as_missing(self) -> None:
+        headers = Message()
+        headers["Content-Type"] = "text/html"
+        headers["Content-Security-Policy"] = "  "
+        url = "https://example.test/"
+        self.assertIn("csp-missing", {item["rule"] for item in header_findings(url, 200, headers)})
+        headers.add_header("Content-Security-Policy", "default-src 'self'")
+        self.assertNotIn("csp-missing", {item["rule"] for item in header_findings(url, 200, headers)})
+
     def test_findings_use_scheme_status_and_content_type(self) -> None:
         headers = Message()
         headers.add_header("Content-Type", "text/html; charset=utf-8")
