@@ -77,8 +77,8 @@ def header_findings(url: str, status: int, headers: Message) -> list[dict[str, s
     if headers.get("X-Content-Type-Options", "").strip().lower() != "nosniff":
         add("nosniff-missing", "X-Content-Type-Options is not set to nosniff.")
 
-    if headers.get("Referrer-Policy") is None:
-        add("referrer-policy-missing", "No Referrer-Policy header is present.")
+    if not any(value.strip() for value in headers.get_all("Referrer-Policy", [])):
+        add("referrer-policy-missing", "No nonblank Referrer-Policy header is present.")
 
     content_type = headers.get("Content-Type", "").partition(";")[0].strip().lower()
     if 200 <= status < 300 and status not in {204, 205} and content_type in {
