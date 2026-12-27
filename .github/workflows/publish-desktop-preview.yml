@@ -1,0 +1,71 @@
+name: Publish tested Windows preview
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/publish-desktop-preview.yml'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: desktop-preview-${{ github.repository }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      SOURCE_SHA: 'db5611ce6849339dad38782dbb6f1b128eedf50a'
+      BUILD_RUN: '52162774600'
+      CI_RUN: '52162774619'
+      BUILD_WORKFLOW: '.github/workflows/desktop-windows.yml'
+      CI_WORKFLOW: '.github/workflows/ci.yml'
+      ARTIFACT: 'CLUTCH-WebAudit-Windows'
+      EXE: 'CLUTCH-WebAudit.exe'
+      TAG: desktop-preview-2026-12-27
+    steps:
+      - name: Confirm both source checks passed on main
+        shell: bash
+        run: |
+          set -euo pipefail
+          for pair in "$BUILD_RUN:$BUILD_WORKFLOW" "$CI_RUN:$CI_WORKFLOW"; do
+            run="${pair%%:*}"
+            workflow="${pair#*:}"
+            gh api "repos/$REPO/actions/runs/$run" | jq -e \
+              --arg sha "$SOURCE_SHA" --arg workflow "$workflow" \
+              '.head_sha == $sha and .head_branch == "main" and .event == "push" and .path == $workflow and .status == "completed" and .conclusion == "success"'
+          done
+      - name: Prepare the verified artifact and integrity checksum
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh run download "$BUILD_RUN" --repo "$REPO" --name "$ARTIFACT" --dir preview-assets
+          test -f "preview-assets/$EXE"
+          test -s "preview-assets/$EXE"
+          (cd preview-assets && sha256sum -- "$EXE" > SHA256SUMS.txt)
+      - name: Publish prerelease without replacing an existing release
+        shell: bash
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
+            echo "Release already exists; refusing to overwrite artifacts."
+            exit 0
+          fi
+          existing="$(gh api "repos/$REPO/git/matching-refs/tags/$TAG" | jq -r --arg ref "refs/tags/$TAG" '.[] | select(.ref == $ref) | .object.sha')"
+          if [[ -z "$existing" ]]; then
+            gh api --method POST "repos/$REPO/git/refs" -f ref="refs/tags/$TAG" -f sha="$SOURCE_SHA" >/dev/null
+          elif [[ "$existing" != "$SOURCE_SHA" ]]; then
+            echo "Tag refers to a different commit; refusing release."
+            exit 1
+          fi
+          printf 'CLUTCH Windows desktop preview. Red/white/black interface and logo.\n\nSource commit: %s\nValidated CI run: https://github.com/%s/actions/runs/%s\nWindows build: https://github.com/%s/actions/runs/%s\n\nUnsigned executable; verify SHA256SUMS.txt before use. Manual Windows usability testing and independent security review are pending. Educational/authorized use only.\n' "$SOURCE_SHA" "$REPO" "$CI_RUN" "$REPO" "$BUILD_RUN" > release-notes.txt
+          gh release create "$TAG" "preview-assets/$EXE" preview-assets/SHA256SUMS.txt \
+            --repo "$REPO" --verify-tag --prerelease --latest=false \
+            --title "Windows Desktop Preview — 27 Dec 2026" --notes-file release-notes.txt
