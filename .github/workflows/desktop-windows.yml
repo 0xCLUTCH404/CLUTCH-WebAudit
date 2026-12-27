@@ -1,0 +1,24 @@
+name: Windows desktop
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  desktop:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: python -m unittest discover -v
+      - name: Construct and close the interface
+        run: python -c "import tkinter as tk; from desktop import Desktop; root=tk.Tk(); root.withdraw(); Desktop(root); root.update(); root.destroy()"
+      - run: python -m pip install pyinstaller==6.14.2
+      - run: python -m PyInstaller --clean --noconfirm --onefile --windowed --name CLUTCH-WebAudit desktop.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CLUTCH-WebAudit-Windows
+          path: dist/CLUTCH-WebAudit.exe
+          if-no-files-found: error
