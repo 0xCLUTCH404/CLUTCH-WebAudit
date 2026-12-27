@@ -91,3 +91,5 @@ context of the application.
 ## Windows Desktop Preview
 
 ![CLUTCH-WebAudit Windows interface](docs/screenshots/CLUTCH-WebAudit.webp)
+
+*Preview with CLUTCH logo added to the original screenshot; updated runtime capture pending.*

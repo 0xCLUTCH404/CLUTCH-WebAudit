@@ -5,6 +5,8 @@ import queue
 import sys
 import threading
 import tkinter as tk
+
+CLUTCH_BRAND_DATA = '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'
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
@@ -68,6 +70,8 @@ class Desktop:
         self.result = ""
         self.busy = False
         root.title(PROJECT)
+        self.brand_image = tk.PhotoImage(data=CLUTCH_BRAND_DATA)
+        root.iconphoto(True, self.brand_image)
         root.geometry("1000x790")
         root.minsize(760, 680)
         root.configure(bg=BG)
@@ -93,6 +97,7 @@ class Desktop:
         body.pack(fill="both", expand=True)
         banner = tk.Frame(body, bg=BG)
         banner.pack(fill="x")
+        tk.Label(banner, image=self.brand_image, bg=BG).pack(side="left", padx=(0, 10))
         tk.Label(banner, text="CLUTCH", fg=WHITE, bg=BG, font=("Segoe UI", 25, "bold")).pack(side="left")
         tk.Label(banner, text=" // " + PROJECT.removeprefix("CLUTCH-").upper(), fg=RED, bg=BG,
                  font=("Segoe UI", 25, "bold")).pack(side="left")
