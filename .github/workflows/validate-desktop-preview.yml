@@ -1,0 +1,78 @@
+name: Published Windows preview validation
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/validate-desktop-preview.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: windows-latest
+    timeout-minutes: 8
+    env:
+      RELEASE_TAG: desktop-preview-2026-12-27
+      EXE_NAME: CLUTCH-WebAudit.exe
+      EXPECTED_TITLE: CLUTCH-WebAudit
+      EXPECTED_SHA256: 5962c9d697d4f3361d2eb1fa260146f457519b8f0f14f02c94f3617822fd2da3
+    steps:
+      - name: Download exact preview and verify checksum
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP 'clutch-preview-test'
+          New-Item -ItemType Directory -Path $dir -ErrorAction Stop | Out-Null
+          gh release download $env:RELEASE_TAG --repo $env:GITHUB_REPOSITORY --pattern $env:EXE_NAME --pattern SHA256SUMS.txt --dir $dir
+          if ($LASTEXITCODE -ne 0) { throw 'Release download failed' }
+          $exe = Join-Path $dir $env:EXE_NAME
+          $manifest = Get-Content -LiteralPath (Join-Path $dir 'SHA256SUMS.txt') -Raw
+          $expected = $env:EXPECTED_SHA256.ToLowerInvariant()
+          $pattern = '^' + [regex]::Escape($expected) + '\s+\*?' + [regex]::Escape($env:EXE_NAME) + '\s*$'
+          if ($manifest.Trim() -notmatch $pattern) { throw 'Checksum manifest did not match the pinned executable' }
+          $actual = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($actual -ne $expected) { throw 'Executable SHA-256 mismatch' }
+          Write-Host "Verified SHA-256: $actual"
+      - name: Launch published executable and check its window
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP 'clutch-preview-test'
+          $exe = Join-Path $dir $env:EXE_NAME
+          # PyInstaller one-file applications can create a child process with the same executable path.
+          $name = [IO.Path]::GetFileNameWithoutExtension($env:EXE_NAME)
+          function PreviewProcesses {
+            @(Get-Process -Name $name -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe })
+          }
+          if (@(PreviewProcesses).Count -ne 0) { throw 'Unexpected pre-existing preview process' }
+          $launcher = Start-Process -FilePath $exe -WorkingDirectory $dir -PassThru
+          try {
+            $deadline = [DateTime]::UtcNow.AddSeconds(90)
+            $window = $null
+            do {
+              $window = PreviewProcesses | Where-Object {
+                $_.MainWindowHandle -ne 0 -and $_.MainWindowTitle -eq $env:EXPECTED_TITLE -and $_.Responding
+              } | Select-Object -First 1
+              if ($null -ne $window) { break }
+              $launcher.Refresh()
+              if ($launcher.HasExited -and @(PreviewProcesses).Count -eq 0) {
+                throw "Preview exited before its window was ready (exit code $($launcher.ExitCode))"
+              }
+              Start-Sleep -Seconds 1
+            } while ([DateTime]::UtcNow -lt $deadline)
+            if ($null -eq $window) { throw 'No responsive preview window with the expected title appeared' }
+            Start-Sleep -Seconds 2
+            $window.Refresh()
+            if ($window.HasExited -or !$window.Responding -or $window.MainWindowTitle -ne $env:EXPECTED_TITLE) {
+              throw 'Preview window did not remain responsive'
+            }
+            Write-Host "Responsive window: $($window.MainWindowTitle)"
+            if (!$window.CloseMainWindow()) { throw 'Could not request window close' }
+            if (!$window.WaitForExit(15000)) { throw 'Preview did not close within 15 seconds' }
+            if ($null -ne $window.ExitCode -and $window.ExitCode -ne 0) { throw "Preview closed with exit code $($window.ExitCode)" }
+            # Get-Process may not retain a child exit code; the one-file launcher forwards the app exit code.
+            if (!$launcher.WaitForExit(15000)) { throw 'One-file launcher did not exit' }
+            if ($null -eq $launcher.ExitCode -or $launcher.ExitCode -ne 0) { throw "Launcher did not report a successful exit code: $($launcher.ExitCode)" }
+          } finally {
+            PreviewProcesses | Stop-Process -Force -ErrorAction SilentlyContinue
+          }
+          Write-Host 'Published preview launch and clean exit verified.'
