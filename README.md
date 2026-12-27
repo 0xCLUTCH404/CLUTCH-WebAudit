@@ -86,3 +86,8 @@ context of the application.
 - [Architecture](ARCHITECTURE.md) · [Technical guide](docs/technical-guide.md)
 - [Security policy](SECURITY.md) · [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md)
 - [CI runs](https://github.com/0xCLUTCH404/CLUTCH-WebAudit/actions)
+
+
+## Windows Desktop Preview
+
+![CLUTCH-WebAudit Windows interface](docs/screenshots/CLUTCH-WebAudit.webp)
