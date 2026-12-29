@@ -79,6 +79,15 @@ missing header is exploitable. HSTS is not assessed for HTTP URLs, and CSP is
 not assessed for redirects or non-HTML responses. Review each finding in the
 context of the application.
 
+Combine `--cookies --findings` to include a separate `cookie_findings` list.
+It identifies invalid SameSite values, SameSite=None without Secure, and
+attribute conflicts for Secure/Host cookie name prefixes (including missing
+explicit Path=/ or a Domain attribute on Host cookies). It reports only cookie
+names and fixed explanations, not cookie values or attribute values. These are
+observations of response syntax, not a browser conformance test or evidence of
+exploitation. See [MDN Set-Cookie](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Set-Cookie).
+
+
 — **CLUTCH0x**
 
 ## Documentation and contributing

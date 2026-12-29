@@ -8,7 +8,7 @@ from email.message import Message
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from main import audit, audit_cookies, header_findings, main
+from main import audit, audit_cookies, cookie_findings, header_findings, main
 
 
 SCRIPT = Path(__file__).with_name("main.py")
@@ -122,6 +122,53 @@ class AuditTests(unittest.TestCase):
             ],
             "malformed_set_cookie": 1,
         })
+
+    def test_cookie_findings_are_scoped_and_do_not_disclose_values(self) -> None:
+        headers = Message()
+        for value in (
+            "ordinary=fixture-secret; SameSite=None",
+            "invalid=fixture-secret; SameSite=secret-attribute",
+            "__Host-bad=fixture-secret; Path=/private-path; Domain=private.example",
+            "__sEcUrE-bad=fixture-secret",
+            "__Host-good=fixture-secret; Path=/; Secure; SameSite=None",
+            "preference=fixture-secret",
+            "invalid name=fixture-secret; SameSite=None",
+        ):
+            headers.add_header("Set-Cookie", value)
+        result = cookie_findings(headers)
+        grouped = {}
+        for item in result:
+            grouped.setdefault(item["cookie"], set()).add(item["rule"])
+        self.assertEqual(grouped, {
+            "ordinary": {"cookie-samesite-none-without-secure"},
+            "invalid": {"cookie-samesite-invalid"},
+            "__Host-bad": {
+                "cookie-prefix-without-secure", "cookie-host-prefix-domain",
+                "cookie-host-prefix-path",
+            },
+            "__sEcUrE-bad": {"cookie-prefix-without-secure"},
+        })
+        serialized = json.dumps(result)
+        for secret in ("fixture-secret", "secret-attribute", "private-path", "private.example"):
+            self.assertNotIn(secret, serialized)
+
+    def test_cookie_findings_are_opt_in_with_both_flags(self) -> None:
+        headers = Message()
+        headers["Set-Cookie"] = "demo=fixture-secret; SameSite=None"
+        url = "https://example.test/"
+        with patch("main.build_opener") as build_opener:
+            response = build_opener.return_value.open.return_value
+            response.headers = headers
+            response.status = 200
+            for flags in ([], ["--cookies"], ["--findings"], ["--cookies", "--findings"]):
+                with self.subTest(flags=flags), patch("sys.argv", ["main.py", url, *flags]), patch("builtins.print") as output:
+                    main()
+                    report = json.loads(output.call_args.args[0])
+                    self.assertEqual("cookie_findings" in report, len(flags) == 2)
+                    if len(flags) == 2:
+                        self.assertEqual(report["cookie_findings"][0]["rule"],
+                                         "cookie-samesite-none-without-secure")
+                    self.assertNotIn("fixture-secret", json.dumps(report))
 
     def test_rejects_non_http_urls_credentials_and_invalid_ports(self) -> None:
         for url in (

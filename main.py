@@ -30,19 +30,27 @@ def audit(headers: Mapping[str, str] | Message) -> dict[str, str | None]:
     return {name: normalized.get(name.lower()) for name in HEADERS}
 
 
+def _parse_cookie(header: str) -> tuple[str, dict[str, str]] | None:
+    pair, *attributes = header.split(";")
+    name, separator, _ = pair.strip().partition("=")
+    if not separator or COOKIE_NAME.fullmatch(name) is None:
+        return None
+    fields = {}
+    for attribute in attributes:
+        key, _, value = attribute.strip().partition("=")
+        fields[key.strip().lower()] = value.strip()
+    return name, fields
+
+
 def audit_cookies(headers: Message) -> dict:
     cookies = []
     malformed = 0
     for header in headers.get_all("Set-Cookie", []):
-        pair, *attributes = header.split(";")
-        name, separator, _ = pair.strip().partition("=")
-        if not separator or COOKIE_NAME.fullmatch(name) is None:
+        parsed = _parse_cookie(header)
+        if parsed is None:
             malformed += 1
             continue
-        fields = {}
-        for attribute in attributes:
-            key, _, value = attribute.strip().partition("=")
-            fields[key.strip().lower()] = value.strip()
+        name, fields = parsed
         same_site = fields.get("samesite")
         if same_site is not None:
             same_site = same_site.lower()
@@ -56,6 +64,42 @@ def audit_cookies(headers: Message) -> dict:
             "domain_scoped": bool(fields.get("domain")),
         })
     return {"cookies": cookies, "malformed_set_cookie": malformed}
+
+
+def cookie_findings(headers: Message) -> list[dict[str, str]]:
+    """Identify observable cookie attribute conflicts without reporting values."""
+    findings = []
+    for header in headers.get_all("Set-Cookie", []):
+        parsed = _parse_cookie(header)
+        if parsed is None:
+            continue
+        name, fields = parsed
+
+        def add(rule: str, detail: str) -> None:
+            findings.append({"rule": rule, "cookie": name, "detail": detail})
+
+        same_site = fields.get("samesite")
+        if same_site is not None:
+            same_site = same_site.lower()
+            if same_site == "none" and "secure" not in fields:
+                add("cookie-samesite-none-without-secure",
+                    "SameSite=None is present without the Secure attribute.")
+            elif same_site not in {"strict", "lax", "none"}:
+                add("cookie-samesite-invalid",
+                    "The SameSite attribute is not Strict, Lax, or None.")
+
+        prefix = name.lower()
+        if prefix.startswith(("__secure-", "__host-")) and "secure" not in fields:
+            add("cookie-prefix-without-secure",
+                "A Secure or Host cookie prefix is present without Secure.")
+        if prefix.startswith("__host-"):
+            if "domain" in fields:
+                add("cookie-host-prefix-domain",
+                    "A Host cookie prefix is present with a Domain attribute.")
+            if fields.get("path") != "/":
+                add("cookie-host-prefix-path",
+                    "A Host cookie prefix lacks an explicit Path=/ attribute.")
+    return findings
 
 
 def header_findings(url: str, status: int, headers: Message) -> list[dict[str, str]]:
@@ -106,7 +150,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Inspect HTTP response headers for one authorized URL.")
     parser.add_argument("url", type=validate_url)
     parser.add_argument("--cookies", action="store_true", help="Include cookie attributes without their values")
-    parser.add_argument("--findings", action="store_true", help="Include contextual header findings")
+    parser.add_argument("--findings", action="store_true", help="Include contextual header findings (and cookie attribute findings with --cookies)")
     parser.add_argument("--status", action="store_true", help="Include the initial HTTP response status")
     parser.add_argument("--timeout", type=int, default=10, metavar="SECONDS",
                         help="Socket timeout in seconds (1 to 300, default: 10)")
@@ -129,6 +173,8 @@ def main() -> None:
             report.update(audit_cookies(response.headers))
         if args.findings:
             report["findings"] = header_findings(args.url, response.status, response.headers)
+            if args.cookies:
+                report["cookie_findings"] = cookie_findings(response.headers)
         print(json.dumps(report, indent=2))
 
 
