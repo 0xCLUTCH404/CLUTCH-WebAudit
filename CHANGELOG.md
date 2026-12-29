@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add an optional HEAD request method for CLI response inspection, without fallback or redirect traversal.
+
 - Add opt-in cookie attribute findings alongside header findings, with redaction and regression tests.
 
 - Document the current architecture, contribution workflow, security boundaries and verification procedure.

@@ -6,7 +6,7 @@ from email.message import Message
 from http.client import HTTPException
 from urllib.error import HTTPError
 from urllib.parse import urlsplit
-from urllib.request import HTTPRedirectHandler, build_opener
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 
 HEADERS = (
@@ -152,6 +152,8 @@ def main() -> None:
     parser.add_argument("--cookies", action="store_true", help="Include cookie attributes without their values")
     parser.add_argument("--findings", action="store_true", help="Include contextual header findings (and cookie attribute findings with --cookies)")
     parser.add_argument("--status", action="store_true", help="Include the initial HTTP response status")
+    parser.add_argument("--method", choices=("GET", "HEAD"), default="GET",
+                        help="HTTP method for the initial response (default: GET)")
     parser.add_argument("--timeout", type=int, default=10, metavar="SECONDS",
                         help="Socket timeout in seconds (1 to 300, default: 10)")
     args = parser.parse_args()
@@ -159,7 +161,8 @@ def main() -> None:
         parser.error("--timeout must be between 1 and 300 seconds")
     opener = build_opener(InspectRedirectResponse)
     try:
-        response = opener.open(args.url, timeout=args.timeout)
+        target = Request(args.url, method="HEAD") if args.method == "HEAD" else args.url
+        response = opener.open(target, timeout=args.timeout)
     except HTTPError as exc:
         response = exc
     except (OSError, HTTPException, ValueError):

@@ -2,7 +2,7 @@
 
 ## Data flow
 
-`validate_url()` accepts HTTP(S) without credentials. A urllib opener with `InspectRedirectResponse` retrieves one initial response. `audit()` selects response headers; `audit_cookies()` excludes cookie values and `header_findings()` adds contextual observations.
+`validate_url()` accepts HTTP(S) without credentials. A urllib opener with `InspectRedirectResponse` retrieves one initial response using GET or, when explicitly selected, HEAD; neither follows redirects. `audit()` selects response headers; `audit_cookies()` excludes cookie values and `header_findings()` adds contextual observations.
 
 ## Runtime and trust boundaries
 

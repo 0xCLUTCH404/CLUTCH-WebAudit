@@ -48,6 +48,7 @@ Le statut `200` indique que le serveur a répondu. Les valeurs `null` indiquent 
 ```sh
 python main.py http://localhost:8000
 python main.py http://localhost:8000 --cookies
+python main.py http://localhost:8000 --method HEAD --status
 python main.py https://example.com --findings
 ```
 
@@ -62,6 +63,11 @@ HTTP error.
 
 Use `--timeout SECONDS` to set the socket timeout between 1 and 300 seconds.
 The default is 10 seconds.
+
+The CLI uses GET by default. Use `--method HEAD` to request the selected
+headers without a response body. Servers can return different headers or
+an error (such as 405) for HEAD; there is no automatic GET fallback and no
+redirect traversal. Findings describe only the observed response.
 
 Exit status 1 indicates that an HTTP response could not be retrieved. Exit
 status 2 indicates invalid arguments. Run the tests with

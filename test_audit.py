@@ -246,3 +246,53 @@ class AuditTests(unittest.TestCase):
         self.assertEqual([x["rule"] for x in json.loads(findings_report.stdout)["findings"]],
                          ["nosniff-missing"])
         self.assertEqual(requests, ["/start", "/start", "/start"])
+
+    def test_head_requests_never_fall_back_to_get_or_follow_redirects(self) -> None:
+        requests = []
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_HEAD(self) -> None:
+                requests.append(("HEAD", self.path))
+                if self.path == "/redirect":
+                    self.send_response(302)
+                    self.send_header("Location", "/different-target")
+                else:
+                    self.send_response(405)
+                self.send_header("Referrer-Policy", "no-referrer")
+                self.end_headers()
+
+            def do_GET(self) -> None:
+                requests.append(("GET", self.path))
+                self.send_response(200)
+                self.end_headers()
+
+            def log_message(self, format, *args) -> None:
+                pass
+
+        with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
+            worker = threading.Thread(target=server.serve_forever)
+            worker.start()
+            try:
+                for path, status in (("/redirect", 302), ("/unsupported", 405)):
+                    with self.subTest(path=path):
+                        url = f"http://127.0.0.1:{server.server_port}{path}"
+                        result = subprocess.run(
+                            [sys.executable, str(SCRIPT), url, "--method", "HEAD", "--status"],
+                            capture_output=True, text=True, check=False, timeout=15,
+                        )
+                        self.assertEqual(result.returncode, 0, result.stderr)
+                        report = json.loads(result.stdout)
+                        self.assertEqual(report["status"], status)
+                        self.assertEqual(report["headers"]["Referrer-Policy"], "no-referrer")
+            finally:
+                server.shutdown()
+                worker.join()
+        self.assertEqual(requests, [("HEAD", "/redirect"), ("HEAD", "/unsupported")])
+
+    def test_rejects_unsupported_request_method(self) -> None:
+        with patch("main.build_opener") as build_opener, patch("sys.stderr"):
+            with patch("sys.argv", ["main.py", "https://example.test/", "--method", "POST"]):
+                with self.assertRaises(SystemExit) as failure:
+                    main()
+            self.assertEqual(failure.exception.code, 2)
+            build_opener.assert_not_called()
