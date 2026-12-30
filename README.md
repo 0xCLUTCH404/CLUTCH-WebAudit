@@ -117,3 +117,7 @@ exploitation. See [MDN Set-Cookie](https://developer.mozilla.org/en-US/docs/Web/
 ![CLUTCH-WebAudit Windows interface](docs/screenshots/CLUTCH-WebAudit.webp)
 
 *Preview with CLUTCH logo added to the original screenshot; updated runtime capture pending.*
+
+### Advanced Studio workflow
+
+Use **Remediation follow-up** with before/after HAR files. Stable review identifiers, eligible sample rates and entry references make changes reviewable. Missing comparable traffic is not a fix. Cookie absence is treated conservatively; the process never fetches URLs or exports raw cookies.

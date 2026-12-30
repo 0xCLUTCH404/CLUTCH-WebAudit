@@ -190,6 +190,43 @@ def tls(v):
     return Report("Authorized TLS handshake",("property","value"),rows,{"Verification":"Passed","Days remaining":days if days is not None else "Unknown"},notes=["One direct TLS handshake using the operating trust store and hostname validation. No fallback to unverified TLS, HTTP requests, replay or cipher probing."])
 
 
+def remediation_followup(v):
+    def summarize(path):
+        responses, observations = inspect(path)
+        eligible=defaultdict(Counter)
+        affected=defaultdict(set)
+        for row in responses:
+            org, status, media=row["origin"],row["status"],row["media"]
+            eligible[org]["all"] += 1
+            if status: eligible[org]["response"] += 1
+            if org.startswith("https://") and status: eligible[org]["https"] += 1
+            if media=="HTML" and 200<=status<300: eligible[org]["html"] += 1
+        for row in observations:
+            affected[(row["origin"],row["signal"])].add(row["entry"])
+        return eligible,affected
+    a,old=summarize(v["baseline"]); b,new=summarize(v["current"])
+    rows=[]
+    for org,signal in sorted(old.keys()|new.keys()):
+        category={"HSTS not observed":"https","CSP not observed":"html","Framing policy not observed":"html","No nosniff observed":"response","Server error":"response"}.get(signal,"all")
+        x,y=old.get((org,signal),set()),new.get((org,signal),set())
+        n,m=a[org][category],b[org][category]
+        # Cookie denominators are capture entries, never inferred cookie-policy eligibility.
+        before,after=(round(100*len(x)/n,2) if n else None),(round(100*len(y)/m,2) if m else None)
+        status="Incomparable" if not n or not m else "Persistent" if x and y else "Not re-observed" if x else "Newly observed"
+        if signal.startswith("cookie-") or signal=="Malformed cookie attributes":
+            if not x or not y: status="Incomparable"
+        review,action,verification=REVIEW_GUIDANCE.get(signal,("Policy review","Review in context.","Validate with authorized regression evidence."))
+        refs=lambda items:", ".join(str(i) for i in sorted(items)[:12])+(" …" if len(items)>12 else "")
+        rows.append(dict(id="WA-"+hashlib.sha256((org+"\n"+signal).encode()).hexdigest()[:16],origin=org,observation=signal,status=status,
+            baseline_affected=len(x),baseline_sample=n,current_affected=len(y),current_sample=m,baseline_percent=before,current_percent=after,
+            delta_pp=round(after-before,2) if before is not None and after is not None else None,baseline_entries=refs(x),current_entries=refs(y),review_action=action,verification=verification))
+    statuses=Counter(r["status"] for r in rows)
+    columns=("id","origin","observation","status","baseline_affected","baseline_sample","current_affected","current_sample","baseline_percent","current_percent","delta_pp","baseline_entries","current_entries","review_action","verification")
+    return Report("Remediation follow-up",columns,rows[:MAX_ENTRIES],{"Review groups":len(rows),"Displayed":min(len(rows),MAX_ENTRIES)},dict(statuses),
+        ["Sample-normalized rates are not proof of remediation. HTML and HTTPS checks use eligible responses; cookie rates use all capture entries and cannot establish absence of a comparable cookie. One-based evidence references are capped at twelve per capture. No requests or private header values."],
+        metadata={"truncated":len(rows)>MAX_ENTRIES})
+
+
 def operations(_backend=None):
     har=Field("file","Local HAR capture","file")
-    return [Operation("HTTP traffic inventory","Inspect a local HAR capture without retaining credentials or response content.",(har,),capture),Operation("Security observations","Review contextual transport, header and cookie-policy observations from the capture.",(har,),findings),Operation("Compare audit captures","Compare security observations and traffic counts by origin.",(Field("baseline","Baseline HAR","file"),Field("current","Current HAR","file")),compare),Operation("TLS certificate review","Make one verified TLS connection to an explicitly authorized server; no probing or requests.",(Field("host","Authorized hostname"),Field("port","Port",default="443"),Field("consent","Authorization","choice","Confirm scope",("Confirm scope","I am authorized"))),tls),Operation("Remediation register","Group contextual observations, prioritize review and document verification options; no CVSS or exploitability assertions.",(har,Field("review","Review order","choice","All",("All","Review first","Policy review","Operational review")),Field("origin","Exact HTTP(S) origin",optional=True)),remediation_register)]
+    return [Operation("HTTP traffic inventory","Inspect a local HAR capture without retaining credentials or response content.",(har,),capture),Operation("Security observations","Review contextual transport, header and cookie-policy observations from the capture.",(har,),findings),Operation("Compare audit captures","Compare security observations and traffic counts by origin.",(Field("baseline","Baseline HAR","file"),Field("current","Current HAR","file")),compare),Operation("TLS certificate review","Make one verified TLS connection to an explicitly authorized server; no probing or requests.",(Field("host","Authorized hostname"),Field("port","Port",default="443"),Field("consent","Authorization","choice","Confirm scope",("Confirm scope","I am authorized"))),tls),Operation("Remediation register","Group contextual observations, prioritize review and document verification options; no CVSS or exploitability assertions.",(har,Field("review","Review order","choice","All",("All","Review first","Policy review","Operational review")),Field("origin","Exact HTTP(S) origin",optional=True)),remediation_register), Operation("Remediation follow-up","Compare two local captures with contextual sample coverage and evidence references.",(Field("baseline","Baseline HAR","file"),Field("current","Current HAR","file")),remediation_followup)]
