@@ -12,12 +12,13 @@ from studio_common import Field, Operation, Report, read_local, strict_json, che
 import main as legacy
 
 MAX_ENTRIES=20000
+MAX_FINDINGS=100000
 METHODS={"GET","HEAD","POST","PUT","PATCH","DELETE","OPTIONS","TRACE","CONNECT"}
 COLS=("entry","origin","method","status","media","milliseconds","signal","detail")
 
 
 def origin(url):
-    if not isinstance(url,str) or len(url)>8192: raise ValueError("Invalid capture URL")
+    if not isinstance(url,str) or len(url)>8192 or any(ord(c)<32 or ord(c)==127 for c in url): raise ValueError("Invalid capture URL")
     try:
         u=urlsplit(url); host=u.hostname
         if u.scheme not in ("http","https") or not host or u.username or u.password: raise ValueError()
@@ -68,7 +69,10 @@ def inspect(path):
         media="HTML" if content in ("text/html","application/xhtml+xml") else "JSON" if content=="application/json" or content.endswith("+json") else "Other"
         base={"entry":i,"origin":org,"method":method,"status":status,"media":media,"milliseconds":duration}
         observed.append(base)
-        def add(rule, detail): findings.append(dict(base,signal=rule,detail=detail))
+        def add(rule, detail):
+            if len(findings)>=MAX_FINDINGS:
+                raise ValueError("Capture exceeds the 100,000-observation limit; split the authorized capture")
+            findings.append(dict(base,signal=rule,detail=detail))
         if status and status>=500: add("Server error","HTTP 5xx observed; investigate server logs.")
         if org.startswith("http://"): add("Plain HTTP","Capture used unencrypted HTTP; assess intended deployment.")
         if org.startswith("https://") and status and not headers.get("Strict-Transport-Security"):
@@ -111,6 +115,61 @@ def compare(v):
             rows.append({"origin":org,"metric":metric,"baseline":before,"current":after,"delta":after-before})
     return Report("Capture comparison",("origin","metric","baseline","current","delta"),rows,{"Origins":len(set(a)|set(b)),"Changes":sum(r['delta']!=0 for r in rows)},dict(Counter("Increased" if r['delta']>0 else "Decreased" if r['delta']<0 else "Unchanged" for r in rows)),["Absolute counts depend on the sampled traffic volume; no change is automatically labeled a fix or vulnerability."])
 
+# Workflow order, not a vulnerability rating or CVSS score.
+REVIEW_GUIDANCE = {
+    "Plain HTTP": ("Review first", "Confirm which endpoints are intended to require protected transport and review the HTTPS redirect policy.", "Review a fresh authorized capture for intended HTTPS use; do not infer success from one response."),
+    "HSTS not observed": ("Policy review", "Review HSTS deployment requirements and compatibility with the actual domain architecture.", "Compare HTTPS responses after the owner validates the policy."),
+    "CSP not observed": ("Policy review", "Review the application's content security policy in the context of its rendered HTML and dependencies.", "Validate the owner-approved policy with a fresh capture and application regression tests."),
+    "Framing policy not observed": ("Policy review", "Confirm which trusted contexts, if any, should embed the application before choosing a framing policy.", "Review the intended framing policy on the relevant HTML responses."),
+    "No nosniff observed": ("Policy review", "Review response content types and the intended MIME sniffing policy.", "Compare response headers and correct content types in a fresh capture."),
+    "Server error": ("Operational review", "Correlate the observed server error with authorized service-side logs and release history.", "Repeat approved regression tests and review the relevant service logs."),
+    "Malformed cookie attributes": ("Policy review", "Review cookie syntax in the application and its framework; do not copy private cookie values into reports.", "Check new sanitized captures and regression tests."),
+    "cookie-samesite-none-without-secure": ("Review first", "Review whether cross-site behavior is intended and confirm compatible Secure attributes.", "Review sanitized Set-Cookie policy after the application owner tests relevant flows."),
+    "cookie-samesite-invalid": ("Policy review", "Review supported SameSite values in the application and framework configuration.", "Verify corrected policy in a fresh sanitized capture."),
+    "cookie-prefix-without-secure": ("Review first", "Review cookie prefix requirements together with the intended transport and cookie configuration.", "Confirm the relevant owner-approved cookie attributes without retaining cookie names or values."),
+    "cookie-host-prefix-domain": ("Policy review", "Review the cookie's intended host scope and prefix requirements.", "Review sanitized cookie attributes after owner-approved changes."),
+    "cookie-host-prefix-path": ("Policy review", "Review the intended cookie path together with the prefix requirements.", "Review sanitized attributes and affected browser behavior in a test deployment.")
+}
+ORDER = {"Review first": 0, "Policy review": 1, "Operational review": 2}
+
+def remediation_register(v):
+    responses, observations = inspect(v["file"])
+    totals = Counter(row["origin"] for row in responses)
+    groups = {}
+    for obs in observations:
+        org, signal = obs["origin"], obs["signal"]
+        bucket = groups.setdefault((org, signal), {"occurrences": 0, "entries": set()})
+        bucket["occurrences"] += 1
+        bucket["entries"].add(obs["entry"])
+    rows = []
+    requested = v.get("review", "All")
+    if requested not in ("All", *ORDER):
+        raise ValueError("Invalid review filter")
+    requested_origin = origin(v["origin"]) if v.get("origin") else None
+    for (org, signal), bucket in groups.items():
+        review, action, validation = REVIEW_GUIDANCE.get(signal, (
+            "Policy review", "Review the observed policy in context with the maintainer.", "Validate with authorized regression evidence."))
+        if requested != "All" and review != requested:
+            continue
+        if requested_origin and org != requested_origin:
+            continue
+        entries = sorted(bucket["entries"])
+        count = len(entries)
+        rows.append({"id": "WA-" + hashlib.sha256((org + "\n" + signal).encode()).hexdigest()[:16],
+                     "origin": org, "review_order": review, "observation": signal,
+                     "occurrences": bucket["occurrences"], "affected_entries": count, "origin_entries": totals[org],
+                     "sample_percent": round(100 * count / totals[org], 2),
+                     "evidence_entries": ", ".join(map(str, entries[:12])) + (" …" if count > 12 else ""),
+                     "review_action": action, "verification": validation})
+    rows.sort(key=lambda r: (ORDER[r["review_order"]], -r["affected_entries"], r["origin"], r["observation"]))
+    return Report("Remediation review register", ("id", "origin", "review_order", "observation", "occurrences",
+                  "affected_entries", "origin_entries", "sample_percent", "evidence_entries", "review_action", "verification"),
+                  rows, {"Responses": len(responses), "Review groups": len(rows),
+                          "Review first": sum(r["review_order"] == "Review first" for r in rows)},
+                  dict(Counter(r["review_order"] for r in rows)),
+                  ["Groups are deterministic origin/observation pairs, not verified vulnerabilities or CVSS ratings. Affected entries are deduplicated; repeated cookie observations may have more occurrences than entries. Percentages use all captured entries for that origin, not eligible response coverage. Evidence entry numbers refer to the supplied HAR (one-based); at most 12 references per group. No raw cookie data, URLs paths/queries or bodies are copied."],
+                  metadata={"max_evidence_references_per_group": 12, "finding_bound": MAX_FINDINGS})
+
 
 def tls(v):
     host=checked_text(v["host"],"hostname",253)
@@ -133,4 +192,4 @@ def tls(v):
 
 def operations(_backend=None):
     har=Field("file","Local HAR capture","file")
-    return [Operation("HTTP traffic inventory","Inspect a local HAR capture without retaining credentials or response content.",(har,),capture),Operation("Security observations","Review contextual transport, header and cookie-policy observations from the capture.",(har,),findings),Operation("Compare audit captures","Compare security observations and traffic counts by origin.",(Field("baseline","Baseline HAR","file"),Field("current","Current HAR","file")),compare),Operation("TLS certificate review","Make one verified TLS connection to an explicitly authorized server; no probing or requests.",(Field("host","Authorized hostname"),Field("port","Port",default="443"),Field("consent","Authorization","choice","Confirm scope",("Confirm scope","I am authorized"))),tls)]
+    return [Operation("HTTP traffic inventory","Inspect a local HAR capture without retaining credentials or response content.",(har,),capture),Operation("Security observations","Review contextual transport, header and cookie-policy observations from the capture.",(har,),findings),Operation("Compare audit captures","Compare security observations and traffic counts by origin.",(Field("baseline","Baseline HAR","file"),Field("current","Current HAR","file")),compare),Operation("TLS certificate review","Make one verified TLS connection to an explicitly authorized server; no probing or requests.",(Field("host","Authorized hostname"),Field("port","Port",default="443"),Field("consent","Authorization","choice","Confirm scope",("Confirm scope","I am authorized"))),tls),Operation("Remediation register","Group contextual observations, prioritize review and document verification options; no CVSS or exploitability assertions.",(har,Field("review","Review order","choice","All",("All","Review first","Policy review","Operational review")),Field("origin","Exact HTTP(S) origin",optional=True)),remediation_register)]
