@@ -1,8 +1,5 @@
 name: Published Windows preview validation
 on:
-  pull_request:
-    paths:
-      - '.github/workflows/validate-desktop-preview.yml'
   workflow_dispatch:
 permissions:
   contents: read
@@ -11,10 +8,10 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 8
     env:
-      RELEASE_TAG: desktop-preview-2026-12-27
+      RELEASE_TAG: desktop-preview-2026-12-30
       EXE_NAME: CLUTCH-WebAudit.exe
       EXPECTED_TITLE: CLUTCH-WebAudit
-      EXPECTED_SHA256: 5962c9d697d4f3361d2eb1fa260146f457519b8f0f14f02c94f3617822fd2da3
+      EXPECTED_SHA256: 6a20aea58f83f4ba54df204d5aa0829e0a20866d73cfbe77aaef517adb561780
     steps:
       - name: Download exact preview and verify checksum
         shell: pwsh

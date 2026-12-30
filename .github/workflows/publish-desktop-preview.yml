@@ -5,67 +5,154 @@ on:
     paths:
       - '.github/workflows/publish-desktop-preview.yml'
   workflow_dispatch:
-
 permissions: {}
-
 concurrency:
   group: desktop-preview-${{ github.repository }}
   cancel-in-progress: false
-
+env:
+  SOURCE_SHA: '95705f2f8b5a2311df094a8a43cb7b8fb724f184'
+  BUILD_RUN: '52841857406'
+  ARTIFACT_ID: '18278318515'
+  ARTIFACT_DIGEST: 'sha256:d9be2421df69c99b134bfdd2b22fecf3b849673c5e2e389de2260dfdd0f36c2c'
+  ARTIFACT: 'CLUTCH-WebAudit-Windows'
+  EXE: 'CLUTCH-WebAudit.exe'
+  EXPECTED_SHA256: '6a20aea58f83f4ba54df204d5aa0829e0a20866d73cfbe77aaef517adb561780'
+  TAG: 'desktop-preview-2026-12-30'
+  REQUIRED_RUNS: '52841857336:.github/workflows/ci.yml 52841857406:.github/workflows/desktop-windows.yml'
 jobs:
-  publish:
+  verify-source:
     if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Require exact trusted main source, successful builds and artifact identity
+        shell: bash
+        run: |
+          set -euo pipefail
+          repo="$GITHUB_REPOSITORY"
+          test "$(gh api "repos/$repo/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
+          gh api "repos/$repo/compare/$SOURCE_SHA...$GITHUB_SHA" | jq -e '(.status == "ahead" or .status == "identical") and ([.files[].filename] | all(. == "README.md" or . == ".github/workflows/publish-desktop-preview.yml" or . == ".github/workflows/validate-desktop-preview.yml"))'
+          for pair in $REQUIRED_RUNS; do
+            run="${pair%%:*}"
+            workflow="${pair#*:}"
+            gh api "repos/$repo/actions/runs/$run" | jq -e --arg sha "$SOURCE_SHA" --arg workflow "$workflow" '.head_sha == $sha and .head_branch == "main" and .event == "push" and .path == $workflow and .status == "completed" and .conclusion == "success"'
+          done
+          gh api "repos/$repo/actions/artifacts/$ARTIFACT_ID" | jq -e --arg name "$ARTIFACT" --arg digest "$ARTIFACT_DIGEST" --arg sha "$SOURCE_SHA" --arg run "$BUILD_RUN" '.name == $name and .digest == $digest and (.expired | not) and .workflow_run.head_sha == $sha and (.workflow_run.id | tostring) == $run'
+  packaged-startup:
+    needs: verify-source
+    runs-on: windows-latest
+    timeout-minutes: 8
+    permissions:
+      contents: read
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      EXPECTED_TITLE: 'CLUTCH-WebAudit'
+    steps:
+      - name: Download the exact main build and verify executable SHA-256
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP 'clutch-current-preview-test'
+          New-Item -ItemType Directory -Path $dir -ErrorAction Stop | Out-Null
+          gh run download $env:BUILD_RUN --repo $env:GITHUB_REPOSITORY --name $env:ARTIFACT --dir $dir
+          if ($LASTEXITCODE -ne 0) { throw 'Artifact download failed' }
+          $exe = Join-Path $dir $env:EXE
+          if ((Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash.ToLowerInvariant() -ne $env:EXPECTED_SHA256) { throw 'Executable SHA-256 mismatch' }
+      - name: Launch exact executable, verify responsive window and exit
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP 'clutch-current-preview-test'
+          $exe = Join-Path $dir $env:EXE
+          # PyInstaller one-file applications can create a child process with the same executable path.
+          $name = [IO.Path]::GetFileNameWithoutExtension($env:EXE)
+          function PreviewProcesses {
+            @(Get-Process -Name $name -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe })
+          }
+          if (@(PreviewProcesses).Count -ne 0) { throw 'Unexpected pre-existing preview process' }
+          $launcher = Start-Process -FilePath $exe -WorkingDirectory $dir -PassThru
+          try {
+            $deadline = [DateTime]::UtcNow.AddSeconds(90)
+            $window = $null
+            do {
+              $window = PreviewProcesses | Where-Object {
+                $_.MainWindowHandle -ne 0 -and $_.MainWindowTitle -eq $env:EXPECTED_TITLE -and $_.Responding
+              } | Select-Object -First 1
+              if ($null -ne $window) { break }
+              $launcher.Refresh()
+              if ($launcher.HasExited -and @(PreviewProcesses).Count -eq 0) {
+                throw "Preview exited before its window was ready (exit code $($launcher.ExitCode))"
+              }
+              Start-Sleep -Seconds 1
+            } while ([DateTime]::UtcNow -lt $deadline)
+            if ($null -eq $window) { throw 'No responsive preview window with the expected title appeared' }
+            Start-Sleep -Seconds 2
+            $window.Refresh()
+            if ($window.HasExited -or !$window.Responding -or $window.MainWindowTitle -ne $env:EXPECTED_TITLE) {
+              throw 'Preview window did not remain responsive'
+            }
+            Write-Host "Responsive window: $($window.MainWindowTitle)"
+            if (!$window.CloseMainWindow()) { throw 'Could not request window close' }
+            if (!$window.WaitForExit(15000)) { throw 'Preview did not close within 15 seconds' }
+            if ($null -ne $window.ExitCode -and $window.ExitCode -ne 0) { throw "Preview closed with exit code $($window.ExitCode)" }
+            # Get-Process may not retain a child exit code; the one-file launcher forwards the app exit code.
+            if (!$launcher.WaitForExit(15000)) { throw 'One-file launcher did not exit' }
+            if ($null -eq $launcher.ExitCode -or $launcher.ExitCode -ne 0) { throw "Launcher did not report a successful exit code: $($launcher.ExitCode)" }
+          } finally {
+            PreviewProcesses | Stop-Process -Force -ErrorAction SilentlyContinue
+          }
+          Write-Host 'Published preview launch and clean exit verified.'
+  publish:
+    needs: [verify-source, packaged-startup]
     runs-on: ubuntu-latest
     permissions:
       actions: read
       contents: write
     env:
       GH_TOKEN: ${{ github.token }}
-      REPO: ${{ github.repository }}
-      SOURCE_SHA: 'db5611ce6849339dad38782dbb6f1b128eedf50a'
-      BUILD_RUN: '52162774600'
-      CI_RUN: '52162774619'
-      BUILD_WORKFLOW: '.github/workflows/desktop-windows.yml'
-      CI_WORKFLOW: '.github/workflows/ci.yml'
-      ARTIFACT: 'CLUTCH-WebAudit-Windows'
-      EXE: 'CLUTCH-WebAudit.exe'
-      TAG: desktop-preview-2026-12-27
+      OLD_PREVIEWS: 'desktop-preview-2026-12-27'
     steps:
-      - name: Confirm both source checks passed on main
+      - name: Download and independently check the verified executable
         shell: bash
         run: |
           set -euo pipefail
-          for pair in "$BUILD_RUN:$BUILD_WORKFLOW" "$CI_RUN:$CI_WORKFLOW"; do
-            run="${pair%%:*}"
-            workflow="${pair#*:}"
-            gh api "repos/$REPO/actions/runs/$run" | jq -e \
-              --arg sha "$SOURCE_SHA" --arg workflow "$workflow" \
-              '.head_sha == $sha and .head_branch == "main" and .event == "push" and .path == $workflow and .status == "completed" and .conclusion == "success"'
-          done
-      - name: Prepare the verified artifact and integrity checksum
+          gh run download "$BUILD_RUN" --repo "$GITHUB_REPOSITORY" --name "$ARTIFACT" --dir release-assets
+          test "$(sha256sum "release-assets/$EXE" | cut -d ' ' -f1)" = "$EXPECTED_SHA256"
+          printf '%s  %s\n' "$EXPECTED_SHA256" "$EXE" > release-assets/SHA256SUMS.txt
+      - name: Publish one preview without overwriting existing assets
         shell: bash
         run: |
           set -euo pipefail
-          gh run download "$BUILD_RUN" --repo "$REPO" --name "$ARTIFACT" --dir preview-assets
-          test -f "preview-assets/$EXE"
-          test -s "preview-assets/$EXE"
-          (cd preview-assets && sha256sum -- "$EXE" > SHA256SUMS.txt)
-      - name: Publish prerelease without replacing an existing release
-        shell: bash
-        run: |
-          set -euo pipefail
-          if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
-            echo "Release already exists; refusing to overwrite artifacts."
-            exit 0
-          fi
-          existing="$(gh api "repos/$REPO/git/matching-refs/tags/$TAG" | jq -r --arg ref "refs/tags/$TAG" '.[] | select(.ref == $ref) | .object.sha')"
-          if [[ -z "$existing" ]]; then
-            gh api --method POST "repos/$REPO/git/refs" -f ref="refs/tags/$TAG" -f sha="$SOURCE_SHA" >/dev/null
-          elif [[ "$existing" != "$SOURCE_SHA" ]]; then
-            echo "Tag refers to a different commit; refusing release."
+          repo="$GITHUB_REPOSITORY"
+          test "$(gh api "repos/$repo/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
+          existing_tag="$(gh api "repos/$repo/git/matching-refs/tags/$TAG" --jq '.[] | select(.ref == "refs/tags/desktop-preview-2026-12-30") | .object.sha')"
+          if [[ -n "$existing_tag" && "$existing_tag" != "$SOURCE_SHA" ]]; then
+            echo "Tag does not identify the validated source; refusing publication."
             exit 1
           fi
-          printf 'CLUTCH Windows desktop preview. Red/white/black interface and logo.\n\nSource commit: %s\nValidated CI run: https://github.com/%s/actions/runs/%s\nWindows build: https://github.com/%s/actions/runs/%s\n\nUnsigned executable; verify SHA256SUMS.txt before use. Manual Windows usability testing and independent security review are pending. Educational/authorized use only.\n' "$SOURCE_SHA" "$REPO" "$CI_RUN" "$REPO" "$BUILD_RUN" > release-notes.txt
-          gh release create "$TAG" "preview-assets/$EXE" preview-assets/SHA256SUMS.txt \
-            --repo "$REPO" --verify-tag --prerelease --latest=false \
-            --title "Windows Desktop Preview — 27 Dec 2026" --notes-file release-notes.txt
+          if ! gh release view "$TAG" --repo "$repo" >/dev/null 2>&1; then
+            printf 'CLUTCH Windows x64 desktop preview. For both desktop and laptop computers. Download the single executable; the sources are for developers only.\n\nSource: %s\nWindows build: https://github.com/%s/actions/runs/%s\nExecutable SHA-256: %s\n\nUnsigned development preview; manual usability and independent security review remain necessary. Review the project documentation and use only with authorization.\n' "$SOURCE_SHA" "$repo" "$BUILD_RUN" "$EXPECTED_SHA256" > release-notes.txt
+            gh release create "$TAG" "release-assets/$EXE" release-assets/SHA256SUMS.txt --repo "$repo" --target "$SOURCE_SHA" --prerelease --latest=false --title "Windows Desktop Preview — 30 Dec 2026" --notes-file release-notes.txt
+          fi
+          test "$(gh api "repos/$repo/git/ref/tags/$TAG" --jq .object.sha)" = "$SOURCE_SHA"
+          gh release view "$TAG" --repo "$repo" --json assets | jq -e --arg exe "$EXE" '([.assets[].name] | sort) == ([$exe,"SHA256SUMS.txt"] | sort)'
+          gh release download "$TAG" --repo "$repo" --pattern "$EXE" --pattern SHA256SUMS.txt --dir published
+          test "$(sha256sum "published/$EXE" | cut -d ' ' -f1)" = "$EXPECTED_SHA256"
+          cmp release-assets/SHA256SUMS.txt published/SHA256SUMS.txt
+      - name: Remove only superseded preview releases after new download verifies
+        shell: bash
+        run: |
+          set -euo pipefail
+          repo="$GITHUB_REPOSITORY"
+          test "$(gh api "repos/$repo/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
+          existing="$(gh release list --repo "$repo" --limit 100 --json tagName --jq '.[].tagName')"
+          for old in $OLD_PREVIEWS; do
+            test "$old" != "$TAG"
+            if grep -Fxq -- "$old" <<< "$existing"; then
+              gh release delete "$old" --repo "$repo" --yes
+            fi
+          done
+          # Never delete Git tags, commit history, source files, stable releases or unrelated assets.
