@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased — Studio development preview
+
+- Inventory local HAR entries, compare responses across snapshots by origin, flag context-dependent transport/header/cookie observations, and inspect a single authorized TLS endpoint with certificate verification.
+- Added regression checks and an operator guide.
+
 ## Unreleased
 
 - Add an optional HEAD request method for CLI response inspection, without fallback or redirect traversal.
