@@ -29,5 +29,6 @@ class StudioUITests(unittest.TestCase):
             app.query.set("item 124")
             self.assertEqual(len(app.table.get_children()), 1)
             self.assertTrue(app.json_button.instate(["!disabled"]))
+            self.assertTrue(app.html_button.instate(["!disabled"]))
         finally:
             root.destroy()
