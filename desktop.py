@@ -226,6 +226,11 @@ class Desktop:
 
 
 if __name__ == "__main__":
+    from studio_core import operations
+    from studio_ui import Studio
     window = tk.Tk()
-    Desktop(window)
+    if "--classic" in sys.argv:
+        Desktop(window)
+    else:
+        Studio(window, PROJECT, CLUTCH_BRAND_DATA, operations(), Desktop)
     window.mainloop()
