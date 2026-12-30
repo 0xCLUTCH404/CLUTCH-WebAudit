@@ -1,5 +1,8 @@
 # CLUTCH-WebAudit
 
+**Windows x64 (desktop or laptop):** go to [Releases](https://github.com/0xCLUTCH404/CLUTCH-WebAudit/releases), choose the newest Windows desktop preview, verify its published `SHA256SUMS.txt`, and launch `CLUTCH-WebAudit.exe`. No Python source checkout or separate installer is required. The executable is unsigned and experimental.
+
+
 ## CLUTCH Studio — development preview
 
 **HTTP evidence workspace.** Inventory local HAR entries, compare responses across snapshots by origin, flag context-dependent transport/header/cookie observations, and inspect a single authorized TLS endpoint with certificate verification.
@@ -11,7 +14,7 @@ Launch with `python desktop.py`; the original interface is available with `pytho
 
 ## Windows desktop
 
-Download and extract the repository, then double-click `Launch-Windows.cmd` (Python 3.10+ with Tk and the Windows Python launcher required), or run `python desktop.py`. The red, white and black interface uses the same CLI engine, runs analysis in a worker thread and supports copying and exporting reports. The terminal commands below remain available.
+For development from source, download and extract the repository, then double-click `Launch-Windows.cmd` (Python 3.10+ with Tk and the Windows Python launcher required), or run `python desktop.py`. The red, white and black interface uses the same CLI engine, runs analysis in a worker thread and supports copying and exporting reports. The terminal commands below remain available.
 
 To build locally, run `Build-Windows.cmd` (installs PyInstaller 6.14.2 and creates `dist/CLUTCH-WebAudit.exe`). The [Windows Actions workflow](https://github.com/0xCLUTCH404/CLUTCH-WebAudit/actions/workflows/desktop-windows.yml) is intended to build a downloadable executable artifact; check its status before downloading. Review reports before sharing.
 
