@@ -17,3 +17,9 @@ Use only permitted data and trusted local directories. The desktop preview requi
 ## Verification
 
 Run `python -m unittest discover -v` after installing the supported Python/Tk runtime.
+
+## Remediation review register
+
+Choose this operation with an authorized, sanitized HAR. The register groups observations by origin and rule, assigns a stable review identifier, deduplicates affected capture entries and records both the affected count and total captured entries. The reference column links each group to up to 12 numbered entries in your local HAR. Review order is an operator workflow aid, not a severity score, CVSS rating, or confirmation of a vulnerability. Each group offers a contextual review action and a verification approach. Filter by exact origin or review order, then export the structured or printable report.
+
+The percentage denominator is **all captured entries for the origin**, not all endpoints or applicable responses. The capture input is capped at 20,000 entries and 100,000 observations; oversize captures are rejected with an explicit instruction to split them. The report never copies cookie names/values, raw request paths, query strings or bodies.

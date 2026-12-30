@@ -5,6 +5,7 @@
 - Inventory local HAR entries, compare responses across snapshots by origin, flag context-dependent transport/header/cookie observations, and inspect a single authorized TLS endpoint with certificate verification.
 - Added regression checks and an operator guide.
 - Added a self-contained printable HTML report export with explicit display limits and escaped evidence.
+- Added a grouped remediation review register with stable IDs, deduplicated evidence references, contextual verification and bounded observations.
 
 ## Unreleased
 
