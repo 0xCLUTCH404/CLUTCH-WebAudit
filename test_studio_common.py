@@ -2,7 +2,7 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
-from studio_common import Report, strict_json, csv_records, export_report, read_local
+from studio_common import Report, strict_json, csv_records, export_report, read_local, html_report
 
 
 class ReportSafetyTests(unittest.TestCase):
@@ -29,3 +29,23 @@ class ReportSafetyTests(unittest.TestCase):
             p.write_text("name,address\nfoo\n")
             with self.assertRaises(ValueError): csv_records(p,("name","address"))
             with self.assertRaises(ValueError): read_local(p,2)
+
+    def test_inert_html_report_and_visible_limits(self):
+        hostile = '<img src="https://example.test/secret" onerror="alert(1)">'
+        report = Report(hostile, ("evidence",), [{"evidence": hostile} for _ in range(2001)],
+                        {"Rows": 2001}, {"Review": 42}, [hostile], [(hostile, "B", "supports")], {"truncated": True})
+        html = html_report(report)
+        self.assertIn("2,000 of 2,001", html)
+        self.assertIn("default-src 'none'", html)
+        self.assertNotIn("<img", html)
+        self.assertNotIn("<script", html)
+        self.assertNotIn("<a href=", html)
+        self.assertIn("&lt;img", html)
+        self.assertIn("Result metadata", html)
+        self.assertIn("Documented relationships", html)
+        with tempfile.TemporaryDirectory() as d:
+            target = Path(d)/"report.html"
+            export_report(target, report, "html")
+            self.assertTrue(target.read_text(encoding="utf-8").startswith("<!doctype html>"))
+            with self.assertRaises(FileExistsError):
+                export_report(target, report, "html")
