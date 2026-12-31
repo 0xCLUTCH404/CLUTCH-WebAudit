@@ -1,0 +1,25 @@
+# Local Python environments and bytecode
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Desktop packaging output (publish release assets separately)
+/build/
+/dist/
+/artifact/
+/artifacts/
+
+# Local credentials/configuration; keep documented templates
+.env
+.env.*
+!.env.example
+!.env.sample
+
+# Operating system and editor artifacts
+.DS_Store
+Thumbs.db
+*.swp
