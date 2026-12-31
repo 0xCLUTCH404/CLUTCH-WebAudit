@@ -35,7 +35,7 @@ jobs:
           set -euo pipefail
           repo="$GITHUB_REPOSITORY"
           test "$(gh api "repos/$repo/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
-          gh api "repos/$repo/compare/$SOURCE_SHA...$GITHUB_SHA" | jq -e '(.status == "ahead" or .status == "identical") and ([.files[].filename] | all(. == "README.md" or . == ".github/workflows/publish-desktop-preview.yml" or . == ".github/workflows/validate-desktop-preview.yml"))'
+          gh api "repos/$repo/compare/$SOURCE_SHA...$GITHUB_SHA" | jq -e '(.status == "ahead" or .status == "identical") and ([.files[].filename] | all(. == "README.md" or . == "CHANGELOG.md" or . == ".github/workflows/publish-desktop-preview.yml" or . == ".github/workflows/validate-desktop-preview.yml" or . == "docs/screenshots/CLUTCH-WebAudit.webp"))'
           for pair in $REQUIRED_RUNS; do
             run="${pair%%:*}"
             workflow="${pair#*:}"
