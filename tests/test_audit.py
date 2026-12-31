@@ -11,7 +11,7 @@ from pathlib import Path
 from main import audit, audit_cookies, cookie_findings, header_findings, main
 
 
-SCRIPT = Path(__file__).with_name("main.py")
+SCRIPT = (Path(__file__).resolve().parents[1] / "src" / "main.py")
 
 
 def run_cli(url: str) -> subprocess.CompletedProcess[str]:

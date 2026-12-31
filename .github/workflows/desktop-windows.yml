@@ -14,9 +14,9 @@ jobs:
           python-version: "3.12"
       - run: python -m unittest discover -v
       - name: Construct and close the interface
-        run: python -c "import tkinter as tk; from desktop import Desktop; root=tk.Tk(); root.withdraw(); Desktop(root); root.update(); root.destroy()"
+        run: python -c "import sys; sys.path.insert(0, 'src'); import tkinter as tk; from desktop import Desktop; root=tk.Tk(); root.withdraw(); Desktop(root); root.update(); root.destroy()"
       - run: python -m pip install pyinstaller==6.14.2
-      - run: python -m PyInstaller --clean --noconfirm --onefile --icon clutch.ico --windowed --name CLUTCH-WebAudit desktop.py
+      - run: python -m PyInstaller --clean --noconfirm --onefile --icon assets/clutch.ico --windowed --name CLUTCH-WebAudit src/desktop.py
       - uses: actions/upload-artifact@v4
         with:
           name: CLUTCH-WebAudit-Windows

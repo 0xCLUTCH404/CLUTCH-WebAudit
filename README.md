@@ -11,13 +11,13 @@
 Open examples/before.har under HTTP traffic inventory and Security observations; compare with examples/after.har.
 
 See [Studio operator guide](docs/STUDIO.md) for workflow, limitations and verification. This is an experimental local workspace, not a production security product.
-For development, launch the current Studio workspace with `python desktop.py`. The command-line interface remains supported.
+For development, launch the current Studio workspace with `python src/desktop.py`. The command-line interface remains supported.
 
 ## Windows desktop
 
-For development from source, download and extract the repository, then double-click `Launch-Windows.cmd` (Python 3.10+ with Tk and the Windows Python launcher required), or run `python desktop.py`. The red, white and black interface uses the same CLI engine, runs analysis in a worker thread and supports copying and exporting reports. The terminal commands below remain available.
+For development from source, download and extract the repository, then double-click `scripts/Launch-Windows.cmd` (Python 3.10+ with Tk and the Windows Python launcher required), or run `python src/desktop.py`. The red, white and black interface uses the same CLI engine, runs analysis in a worker thread and supports copying and exporting reports. The terminal commands below remain available.
 
-To build locally, run `Build-Windows.cmd` (installs PyInstaller 6.14.2 and creates `dist/CLUTCH-WebAudit.exe`). The Windows Actions workflow builds and validates developer artifacts. Use the published executable above for normal installation. Review reports before sharing.
+To build locally, run `scripts/Build-Windows.cmd` (installs PyInstaller 6.14.2 and creates `dist/CLUTCH-WebAudit.exe`). The Windows Actions workflow builds and validates developer artifacts. Use the published executable above for normal installation. Review reports before sharing.
 
 [![Voir la démo](https://img.shields.io/badge/Voir%20la%20d%C3%A9mo-WebAudit-70B9AE?style=for-the-badge)](#démo)
 
@@ -40,7 +40,7 @@ python -m http.server 8000 --bind 127.0.0.1
 Dans un autre terminal, depuis le même dossier, inspecte la première réponse.
 
 ```sh
-python main.py http://127.0.0.1:8000/ --status
+python src/main.py http://127.0.0.1:8000/ --status
 ```
 
 ```json
@@ -59,10 +59,10 @@ Le statut `200` indique que le serveur a répondu. Les valeurs `null` indiquent 
 
 ## Usage
 ```sh
-python main.py http://localhost:8000
-python main.py http://localhost:8000 --cookies
-python main.py http://localhost:8000 --method HEAD --status
-python main.py https://example.com --findings
+python src/main.py http://localhost:8000
+python src/main.py http://localhost:8000 --cookies
+python src/main.py http://localhost:8000 --method HEAD --status
+python src/main.py https://example.com --findings
 ```
 
 Python 3.10 or later. Supply an absolute HTTP or HTTPS URL without embedded
@@ -111,7 +111,7 @@ exploitation. See [MDN Set-Cookie](https://developer.mozilla.org/en-US/docs/Web/
 
 ## Documentation and contributing
 
-- [Architecture](ARCHITECTURE.md) · [Technical guide](docs/technical-guide.md)
+- [Architecture](docs/ARCHITECTURE.md) · [Technical guide](docs/technical-guide.md)
 - [Security policy](SECURITY.md) · [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md)
 - [CI runs](https://github.com/0xCLUTCH404/CLUTCH-WebAudit/actions)
 

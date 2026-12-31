@@ -17,11 +17,11 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
       - name: Syntax validation
-        run: python -m compileall -q main.py
+        run: python -m compileall -q src/main.py
       - name: Unit and regression tests
         run: python -m unittest discover -v
       - name: CLI smoke
-        run: python main.py --help
+        run: python src/main.py --help
   quality:
     runs-on: ubuntu-latest
     steps:
@@ -36,4 +36,4 @@ jobs:
       - name: Python lint (syntax and undefined names)
         run: ruff check --select E9,F63,F7,F82 .
       - name: High severity static security check
-        run: bandit -q -lll -ii main.py
+        run: bandit -q -lll -ii src/main.py
