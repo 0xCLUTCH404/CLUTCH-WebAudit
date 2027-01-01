@@ -33,7 +33,7 @@ jobs:
           & "$env:RUNNER_TEMP\clutch-audit\Scripts\python.exe" -m pip_audit --strict --progress-spinner off --path "$env:RUNNER_TEMP\clutch-build\Lib\site-packages"
       - shell: pwsh
         run: '& "$env:RUNNER_TEMP\clutch-build\Scripts\python.exe" -m PyInstaller --clean --noconfirm --onefile --icon assets/clutch.ico --windowed --name CLUTCH-WebAudit src/desktop.py'
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: CLUTCH-WebAudit-Windows
           path: dist/CLUTCH-WebAudit.exe
