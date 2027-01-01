@@ -174,7 +174,7 @@ def gui():
     app.title("CLUTCH | Reference catalog")
     app.geometry("1000x600")
     app.configure(bg="#16161a")
-    app.option_add("*Font", "Segoe UI 10")
+    app.option_add("*Font", "{Segoe UI} 10")
     style = ttk.Style(app)
     style.theme_use("clam")
     style.configure(".", background="#16161a", foreground="#ffffff", fieldbackground="#25252b")

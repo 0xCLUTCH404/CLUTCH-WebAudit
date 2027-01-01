@@ -13,6 +13,8 @@ jobs:
         with:
           python-version: "3.12"
       - run: python -m unittest discover -v
+      - name: Exercise reference catalog desktop interface
+        run: python tests/gui_catalog_smoke.py
       - name: Construct and close the interface
         run: python -c "import sys; sys.path.insert(0, 'src'); import tkinter as tk; from desktop import Desktop; root=tk.Tk(); root.withdraw(); Desktop(root); root.update(); root.destroy()"
       - name: Install pinned packaging dependencies in an isolated environment
