@@ -226,6 +226,10 @@ class Desktop:
 
 
 if __name__ == "__main__":
+    if "--reference-catalog" in sys.argv:
+        from seclists_catalog import gui
+        gui()
+        raise SystemExit(0)
     from studio_core import operations
     from studio_ui import Studio
     window = tk.Tk()
