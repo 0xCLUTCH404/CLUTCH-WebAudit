@@ -10,18 +10,19 @@ concurrency:
   group: desktop-preview-${{ github.repository }}
   cancel-in-progress: false
 env:
-  SOURCE_SHA: '95705f2f8b5a2311df094a8a43cb7b8fb724f184'
-  BUILD_RUN: '52841857406'
-  ARTIFACT_ID: '18278318515'
-  ARTIFACT_DIGEST: 'sha256:d9be2421df69c99b134bfdd2b22fecf3b849673c5e2e389de2260dfdd0f36c2c'
+  SOURCE_SHA: '822ec4df7a346581c3a413875a8e43b7a8ad8b8f'
+  BUILD_RUN: '53145581378'
+  ARTIFACT_ID: '18403714185'
+  ARTIFACT_DIGEST: 'sha256:349edcc81c3b535080a344842f297e7e906b9a1d287fbab06e5728115ef6a4c2'
   ARTIFACT: 'CLUTCH-WebAudit-Windows'
   EXE: 'CLUTCH-WebAudit.exe'
-  EXPECTED_SHA256: '6a20aea58f83f4ba54df204d5aa0829e0a20866d73cfbe77aaef517adb561780'
-  TAG: 'desktop-preview-2026-12-30'
-  REQUIRED_RUNS: '52841857336:.github/workflows/ci.yml 52841857406:.github/workflows/desktop-windows.yml'
+  TAG: 'desktop-preview-2027-01-01-seclists'
+  REQUIRED_RUNS: '53145581378:.github/workflows/desktop-windows.yml 53145581449:.github/workflows/ci.yml'
 jobs:
   verify-source:
     if: github.ref == 'refs/heads/main'
+    outputs:
+      exe_sha: ${{ steps.artifact.outputs.exe_sha }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -42,6 +43,26 @@ jobs:
             gh api "repos/$repo/actions/runs/$run" | jq -e --arg sha "$SOURCE_SHA" --arg workflow "$workflow" '.head_sha == $sha and .head_branch == "main" and .event == "push" and .path == $workflow and .status == "completed" and .conclusion == "success"'
           done
           gh api "repos/$repo/actions/artifacts/$ARTIFACT_ID" | jq -e --arg name "$ARTIFACT" --arg digest "$ARTIFACT_DIGEST" --arg sha "$SOURCE_SHA" --arg run "$BUILD_RUN" '.name == $name and .digest == $digest and (.expired | not) and .workflow_run.head_sha == $sha and (.workflow_run.id | tostring) == $run'
+      - name: Hash the executable inside the pinned artifact archive
+        id: artifact
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID/zip" > verified-artifact.zip
+          test "$(sha256sum verified-artifact.zip | cut -d ' ' -f1)" = "${ARTIFACT_DIGEST#sha256:}"
+          python3 - <<'PY'
+          import hashlib
+          import os
+          import zipfile
+          exe = os.environ["EXE"]
+          with zipfile.ZipFile("verified-artifact.zip") as archive:
+              if archive.namelist() != [exe]:
+                  raise SystemExit("Unexpected artifact contents")
+              digest = hashlib.sha256(archive.read(exe)).hexdigest()
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+              out.write(f"exe_sha={digest}\n")
+          print(f"Verified executable SHA-256: {digest}")
+          PY
   packaged-startup:
     needs: verify-source
     runs-on: windows-latest
@@ -52,6 +73,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       EXPECTED_TITLE: 'CLUTCH-WebAudit'
+      EXPECTED_SHA256: ${{ needs.verify-source.outputs.exe_sha }}
     steps:
       - name: Download the exact main build and verify executable SHA-256
         shell: pwsh
@@ -61,7 +83,96 @@ jobs:
           gh run download $env:BUILD_RUN --repo $env:GITHUB_REPOSITORY --name $env:ARTIFACT --dir $dir
           if ($LASTEXITCODE -ne 0) { throw 'Artifact download failed' }
           $exe = Join-Path $dir $env:EXE
+          if ($env:EXPECTED_SHA256 -notmatch '^[0-9a-f]{64}$') { throw 'Invalid expected SHA-256' }
           if ((Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash.ToLowerInvariant() -ne $env:EXPECTED_SHA256) { throw 'Executable SHA-256 mismatch' }
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.SOURCE_SHA }}
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Exercise source catalog UI with synthetic local files
+        shell: pwsh
+        run: |
+          @'
+          import hashlib
+          import json
+          import os
+          from pathlib import Path
+          import sys
+          import tempfile
+          import tkinter as tk
+          from tkinter import filedialog, ttk
+          from unittest.mock import patch
+          
+          sys.path.insert(0, "src")
+          import seclists_catalog
+          
+          def widgets(parent):
+              for child in parent.winfo_children():
+                  yield child
+                  yield from widgets(child)
+          
+          with tempfile.TemporaryDirectory() as temp:
+              root = Path(temp) / "reference"
+              root.mkdir()
+              content = b"fictional catalog fixture"
+              (root / "a.txt").write_bytes(content)
+              (root / "b.txt").write_bytes(content)
+              destination = Path(temp) / "manifest.json"
+              real_tk = tk.Tk
+              outcomes = []
+          
+              def make_window(*args, **kwargs):
+                  app = real_tk(*args, **kwargs)
+                  def fail(exc_type, exc, trace):
+                      outcomes.append(str(exc))
+                      app.destroy()
+                  app.report_callback_exception = fail
+          
+                  def begin():
+                      assert app.title() == "CLUTCH | Reference catalog"
+                      assert app.winfo_ismapped()
+                      controls = list(widgets(app))
+                      buttons = {w.cget("text"): w for w in controls if isinstance(w, ttk.Button)}
+                      tree, = [w for w in controls if isinstance(w, ttk.Treeview)]
+                      assert set(("Browse", "Catalog", "Export metadata")) <= set(buttons)
+                      assert buttons["Export metadata"].instate(["disabled"])
+                      buttons["Catalog"].invoke()
+          
+                      def poll():
+                          if buttons["Export metadata"].instate(["disabled"]):
+                              app.after(100, poll)
+                              return
+                          rows = [tree.item(i, "values") for i in tree.get_children()]
+                          assert len(rows) == 2, rows
+                          assert all(row[2] == hashlib.sha256(content).hexdigest() for row in rows)
+                          assert rows[1][3] == "a.txt", rows
+                          with patch.object(filedialog, "asksaveasfilename", return_value=str(destination)):
+                              buttons["Export metadata"].invoke()
+                          manifest = json.loads(destination.read_text(encoding="utf-8"))
+                          assert len(manifest["files"]) == 2
+                          assert not manifest["provenance_verified"]
+                          assert all(item["sha256"] == hashlib.sha256(content).hexdigest() for item in manifest["files"])
+                          outcomes.append("success")
+                          app.destroy()
+                      app.after(100, poll)
+          
+                  def timeout():
+                      outcomes.append("catalog GUI timed out")
+                      app.destroy()
+          
+                  app.after(200, begin)
+                  app.after(12000, timeout)
+                  return app
+          
+              with patch.dict(os.environ, {"SECLISTS_PATH": str(root)}), patch.object(tk, "Tk", side_effect=make_window):
+                  seclists_catalog.gui()
+              assert outcomes == ["success"], outcomes
+              print("Source catalog GUI: responsive, catalog rows, duplicate and JSON export verified")
+          '@ | python -
+          if ($LASTEXITCODE -ne 0) { throw 'Source catalog UI smoke failed' }
       - name: Launch exact executable, verify responsive window and exit
         shell: pwsh
         run: |
@@ -105,6 +216,51 @@ jobs:
             PreviewProcesses | Stop-Process -Force -ErrorAction SilentlyContinue
           }
           Write-Host 'Published preview launch and clean exit verified.'
+      - name: Launch exact catalog window, verify responsiveness and exit
+        env:
+          EXPECTED_TITLE: 'CLUTCH | Reference catalog'
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP 'clutch-current-preview-test'
+          $exe = Join-Path $dir $env:EXE
+          # PyInstaller one-file applications can create a child process with the same executable path.
+          $name = [IO.Path]::GetFileNameWithoutExtension($env:EXE)
+          function PreviewProcesses {
+            @(Get-Process -Name $name -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe })
+          }
+          if (@(PreviewProcesses).Count -ne 0) { throw 'Unexpected pre-existing preview process' }
+          $launcher = Start-Process -FilePath $exe -ArgumentList '--reference-catalog' -WorkingDirectory $dir -PassThru
+          try {
+            $deadline = [DateTime]::UtcNow.AddSeconds(90)
+            $window = $null
+            do {
+              $window = PreviewProcesses | Where-Object {
+                $_.MainWindowHandle -ne 0 -and $_.MainWindowTitle -eq $env:EXPECTED_TITLE -and $_.Responding
+              } | Select-Object -First 1
+              if ($null -ne $window) { break }
+              $launcher.Refresh()
+              if ($launcher.HasExited -and @(PreviewProcesses).Count -eq 0) {
+                throw "Preview exited before its window was ready (exit code $($launcher.ExitCode))"
+              }
+              Start-Sleep -Seconds 1
+            } while ([DateTime]::UtcNow -lt $deadline)
+            if ($null -eq $window) { throw 'No responsive preview window with the expected title appeared' }
+            Start-Sleep -Seconds 2
+            $window.Refresh()
+            if ($window.HasExited -or !$window.Responding -or $window.MainWindowTitle -ne $env:EXPECTED_TITLE) {
+              throw 'Preview window did not remain responsive'
+            }
+            Write-Host "Responsive window: $($window.MainWindowTitle)"
+            if (!$window.CloseMainWindow()) { throw 'Could not request window close' }
+            if (!$window.WaitForExit(15000)) { throw 'Preview did not close within 15 seconds' }
+            if ($null -ne $window.ExitCode -and $window.ExitCode -ne 0) { throw "Preview closed with exit code $($window.ExitCode)" }
+            # Get-Process may not retain a child exit code; the one-file launcher forwards the app exit code.
+            if (!$launcher.WaitForExit(15000)) { throw 'One-file launcher did not exit' }
+            if ($null -eq $launcher.ExitCode -or $launcher.ExitCode -ne 0) { throw "Launcher did not report a successful exit code: $($launcher.ExitCode)" }
+          } finally {
+            PreviewProcesses | Stop-Process -Force -ErrorAction SilentlyContinue
+          }
+          Write-Host 'Packaged reference catalog launch and clean exit verified.'
   publish:
     needs: [verify-source, packaged-startup]
     runs-on: ubuntu-latest
@@ -113,12 +269,14 @@ jobs:
       contents: write
     env:
       GH_TOKEN: ${{ github.token }}
-      OLD_PREVIEWS: 'desktop-preview-2026-12-27'
+      OLD_PREVIEWS: 'desktop-preview-2026-12-30'
+      EXPECTED_SHA256: ${{ needs.verify-source.outputs.exe_sha }}
     steps:
       - name: Download and independently check the verified executable
         shell: bash
         run: |
           set -euo pipefail
+          [[ "$EXPECTED_SHA256" =~ ^[0-9a-f]{64}$ ]]
           gh run download "$BUILD_RUN" --repo "$GITHUB_REPOSITORY" --name "$ARTIFACT" --dir release-assets
           test "$(sha256sum "release-assets/$EXE" | cut -d ' ' -f1)" = "$EXPECTED_SHA256"
           printf '%s  %s\n' "$EXPECTED_SHA256" "$EXE" > release-assets/SHA256SUMS.txt
@@ -128,14 +286,14 @@ jobs:
           set -euo pipefail
           repo="$GITHUB_REPOSITORY"
           test "$(gh api "repos/$repo/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
-          existing_tag="$(gh api "repos/$repo/git/matching-refs/tags/$TAG" --jq '.[] | select(.ref == "refs/tags/desktop-preview-2026-12-30") | .object.sha')"
+          existing_tag="$(gh api "repos/$repo/git/matching-refs/tags/$TAG" | jq -r --arg ref "refs/tags/$TAG" '.[] | select(.ref == $ref) | .object.sha')"
           if [[ -n "$existing_tag" && "$existing_tag" != "$SOURCE_SHA" ]]; then
             echo "Tag does not identify the validated source; refusing publication."
             exit 1
           fi
           if ! gh release view "$TAG" --repo "$repo" >/dev/null 2>&1; then
             printf 'CLUTCH Windows x64 desktop preview. For both desktop and laptop computers. Download the single executable; the sources are for developers only.\n\nSource: %s\nWindows build: https://github.com/%s/actions/runs/%s\nExecutable SHA-256: %s\n\nUnsigned development preview; manual usability and independent security review remain necessary. Review the project documentation and use only with authorization.\n' "$SOURCE_SHA" "$repo" "$BUILD_RUN" "$EXPECTED_SHA256" > release-notes.txt
-            gh release create "$TAG" "release-assets/$EXE" release-assets/SHA256SUMS.txt --repo "$repo" --target "$SOURCE_SHA" --prerelease --latest=false --title "Windows Desktop Preview — 30 Dec 2026" --notes-file release-notes.txt
+            gh release create "$TAG" "release-assets/$EXE" release-assets/SHA256SUMS.txt --repo "$repo" --target "$SOURCE_SHA" --prerelease --latest=false --title "Windows Desktop Preview — 01 Jan 2027 · Reference catalog" --notes-file release-notes.txt
           fi
           test "$(gh api "repos/$repo/git/ref/tags/$TAG" --jq .object.sha)" = "$SOURCE_SHA"
           gh release view "$TAG" --repo "$repo" --json assets | jq -e --arg exe "$EXE" '([.assets[].name] | sort) == ([$exe,"SHA256SUMS.txt"] | sort)'
@@ -152,6 +310,8 @@ jobs:
           for old in $OLD_PREVIEWS; do
             test "$old" != "$TAG"
             if grep -Fxq -- "$old" <<< "$existing"; then
+              test "$(gh api "repos/$repo/git/ref/tags/$old" --jq .object.sha)" = "95705f2f8b5a2311df094a8a43cb7b8fb724f184"
+              test "$(gh release view "$old" --repo "$repo" --json isPrerelease --jq .isPrerelease)" = "true"
               gh release delete "$old" --repo "$repo" --yes
             fi
           done
