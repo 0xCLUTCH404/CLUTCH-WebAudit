@@ -1,8 +1,8 @@
 # CLUTCH-WebAudit
 
-## Current release — 30 December 2026 · Studio preview
+## Current release — 1 January 2027 · Reference catalog preview
 
-**Windows x64 (desktop and laptop):** [Download CLUTCH-WebAudit.exe](https://github.com/0xCLUTCH404/CLUTCH-WebAudit/releases/download/desktop-preview-2026-12-30/CLUTCH-WebAudit.exe) · [SHA256SUMS.txt](https://github.com/0xCLUTCH404/CLUTCH-WebAudit/releases/download/desktop-preview-2026-12-30/SHA256SUMS.txt) · [Release details](https://github.com/0xCLUTCH404/CLUTCH-WebAudit/releases/tag/desktop-preview-2026-12-30). Verify the checksum before running. The portable executable is unsigned; source files are for developers.
+**Windows x64 (desktop and laptop):** [Download CLUTCH-WebAudit.exe](https://github.com/0xCLUTCH404/CLUTCH-WebAudit/releases/download/desktop-preview-2027-01-01-seclists/CLUTCH-WebAudit.exe) · [SHA256SUMS.txt](https://github.com/0xCLUTCH404/CLUTCH-WebAudit/releases/download/desktop-preview-2027-01-01-seclists/SHA256SUMS.txt) · [Release details](https://github.com/0xCLUTCH404/CLUTCH-WebAudit/releases/tag/desktop-preview-2027-01-01-seclists). Verify the checksum before running. The portable executable is unsigned; source files are for developers.
 
 ## CLUTCH Studio — development preview
 
@@ -121,5 +121,7 @@ exploitation. See [MDN Set-Cookie](https://developer.mozilla.org/en-US/docs/Web/
 Use **Remediation follow-up** with before/after HAR files. Stable review identifiers, eligible sample rates and entry references make changes reviewable. Missing comparable traffic is not a fix. Cookie absence is treated conservatively; the process never fetches URLs or exports raw cookies.
 
 ## Local reference catalog
+
+From the Windows executable, run `.\CLUTCH-WebAudit.exe --reference-catalog` in PowerShell to open the offline catalog. The normal launch mode is unchanged.
 
 Inventory a locally installed SecLists-compatible reference library by file metadata and SHA-256, with duplicate detection and JSON comparison. See the [catalog guide](docs/SECLISTS.md). No data is bundled or transmitted.

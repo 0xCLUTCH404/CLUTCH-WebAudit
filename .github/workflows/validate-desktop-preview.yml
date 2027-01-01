@@ -8,10 +8,10 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 8
     env:
-      RELEASE_TAG: desktop-preview-2026-12-30
+      RELEASE_TAG: desktop-preview-2027-01-01-seclists
       EXE_NAME: CLUTCH-WebAudit.exe
       EXPECTED_TITLE: CLUTCH-WebAudit
-      EXPECTED_SHA256: 6a20aea58f83f4ba54df204d5aa0829e0a20866d73cfbe77aaef517adb561780
+      EXPECTED_SHA256: 9886c9b467e3e7f19de46940c30b61454c04d79cf5f9842e542d0cd616ad2e15
     steps:
       - name: Download exact preview and verify checksum
         shell: pwsh
@@ -42,6 +42,51 @@ jobs:
           }
           if (@(PreviewProcesses).Count -ne 0) { throw 'Unexpected pre-existing preview process' }
           $launcher = Start-Process -FilePath $exe -WorkingDirectory $dir -PassThru
+          try {
+            $deadline = [DateTime]::UtcNow.AddSeconds(90)
+            $window = $null
+            do {
+              $window = PreviewProcesses | Where-Object {
+                $_.MainWindowHandle -ne 0 -and $_.MainWindowTitle -eq $env:EXPECTED_TITLE -and $_.Responding
+              } | Select-Object -First 1
+              if ($null -ne $window) { break }
+              $launcher.Refresh()
+              if ($launcher.HasExited -and @(PreviewProcesses).Count -eq 0) {
+                throw "Preview exited before its window was ready (exit code $($launcher.ExitCode))"
+              }
+              Start-Sleep -Seconds 1
+            } while ([DateTime]::UtcNow -lt $deadline)
+            if ($null -eq $window) { throw 'No responsive preview window with the expected title appeared' }
+            Start-Sleep -Seconds 2
+            $window.Refresh()
+            if ($window.HasExited -or !$window.Responding -or $window.MainWindowTitle -ne $env:EXPECTED_TITLE) {
+              throw 'Preview window did not remain responsive'
+            }
+            Write-Host "Responsive window: $($window.MainWindowTitle)"
+            if (!$window.CloseMainWindow()) { throw 'Could not request window close' }
+            if (!$window.WaitForExit(15000)) { throw 'Preview did not close within 15 seconds' }
+            if ($null -ne $window.ExitCode -and $window.ExitCode -ne 0) { throw "Preview closed with exit code $($window.ExitCode)" }
+            # Get-Process may not retain a child exit code; the one-file launcher forwards the app exit code.
+            if (!$launcher.WaitForExit(15000)) { throw 'One-file launcher did not exit' }
+            if ($null -eq $launcher.ExitCode -or $launcher.ExitCode -ne 0) { throw "Launcher did not report a successful exit code: $($launcher.ExitCode)" }
+          } finally {
+            PreviewProcesses | Stop-Process -Force -ErrorAction SilentlyContinue
+          }
+          Write-Host 'Published preview launch and clean exit verified.'
+      - name: Launch published reference catalog and check its window
+        env:
+          EXPECTED_TITLE: 'CLUTCH | Reference catalog'
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP 'clutch-preview-test'
+          $exe = Join-Path $dir $env:EXE_NAME
+          # PyInstaller one-file applications can create a child process with the same executable path.
+          $name = [IO.Path]::GetFileNameWithoutExtension($env:EXE_NAME)
+          function PreviewProcesses {
+            @(Get-Process -Name $name -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe })
+          }
+          if (@(PreviewProcesses).Count -ne 0) { throw 'Unexpected pre-existing preview process' }
+          $launcher = Start-Process -FilePath $exe -ArgumentList '--reference-catalog' -WorkingDirectory $dir -PassThru
           try {
             $deadline = [DateTime]::UtcNow.AddSeconds(90)
             $window = $null
