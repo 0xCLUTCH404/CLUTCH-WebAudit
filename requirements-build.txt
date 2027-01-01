@@ -1,0 +1,2 @@
+# Windows packaging only; no runtime third-party Python dependencies.
+pyinstaller==6.14.2
