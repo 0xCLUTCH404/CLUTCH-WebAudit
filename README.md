@@ -119,3 +119,7 @@ exploitation. See [MDN Set-Cookie](https://developer.mozilla.org/en-US/docs/Web/
 ### Advanced Studio workflow
 
 Use **Remediation follow-up** with before/after HAR files. Stable review identifiers, eligible sample rates and entry references make changes reviewable. Missing comparable traffic is not a fix. Cookie absence is treated conservatively; the process never fetches URLs or exports raw cookies.
+
+## Local reference catalog
+
+Inventory a locally installed SecLists-compatible reference library by file metadata and SHA-256, with duplicate detection and JSON comparison. See the [catalog guide](docs/SECLISTS.md). No data is bundled or transmitted.
