@@ -1,8 +1,8 @@
 # CLUTCH-WebAudit
 
-## Current release — 1 January 2027 · Reference catalog preview
+## Windows desktop releases
 
-**Windows x64 (desktop and laptop):** [Download CLUTCH-WebAudit.exe](https://github.com/0xCLUTCH404/CLUTCH-WebAudit/releases/download/desktop-preview-2027-01-01-seclists/CLUTCH-WebAudit.exe) · [SHA256SUMS.txt](https://github.com/0xCLUTCH404/CLUTCH-WebAudit/releases/download/desktop-preview-2027-01-01-seclists/SHA256SUMS.txt) · [Release details](https://github.com/0xCLUTCH404/CLUTCH-WebAudit/releases/tag/desktop-preview-2027-01-01-seclists). Verify the checksum before running. The portable executable is unsigned; source files are for developers.
+**Windows x64 (desktop and laptop):** [Open the verified preview page](https://github.com/0xCLUTCH404/CLUTCH-WebAudit/releases). Download `CLUTCH-WebAudit.exe` and `SHA256SUMS.txt` from the same release. Verify the checksum before running. The portable executable is unsigned; source files are for developers.
 
 ## CLUTCH Studio — development preview
 
