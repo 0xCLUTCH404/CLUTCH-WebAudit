@@ -118,6 +118,8 @@ exploitation. See [MDN Set-Cookie](https://developer.mozilla.org/en-US/docs/Web/
 
 ### Advanced Studio workflow
 
+Passive HAR origin grouping accepts absolute HTTP(S) URLs with valid DNS names, IPv4 or unscoped IPv6 and valid ports; invalid or ambiguous authorities are not grouped. HSTS disabled by max-age=0, empty CSP and ineffective framing headers are reported as observations where applicable. HTTP 204/205 responses are excluded from HTML-specific checks, and non-finite or out-of-range durations are omitted. These are conservative capture interpretations, not a browser conformance assessment or proof of a vulnerability.
+
 Use **Remediation follow-up** with before/after HAR files. Stable review identifiers, eligible sample rates and entry references make changes reviewable. Missing comparable traffic is not a fix. Cookie absence is treated conservatively; the process never fetches URLs or exports raw cookies.
 
 ## Local reference catalog
