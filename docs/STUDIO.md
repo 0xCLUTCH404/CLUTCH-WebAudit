@@ -8,6 +8,8 @@ Open examples/before.har under HTTP traffic inventory and Security observations;
 
 The analysis workspace runs in a worker thread. Search or sort the result table, navigate its pages, select an evidence row and review the chart/graph and explanatory notes. JSON exports use the versioned clutch-report/v1 schema; CSV exports contain result rows. The printable HTML report includes metrics, explanatory notes, metadata and up to 2,000 available evidence rows and relationships; the limits are shown explicitly. Open the HTML locally in a browser and use Print to save PDF. The presentation contains no scripts or external resources; sensitive text remains sensitive. Export destinations must not exist. Review outputs before sharing.
 
+Passive HAR origin grouping accepts absolute HTTP(S) URLs with valid DNS names, IPv4 or unscoped IPv6 and valid ports; invalid or ambiguous authorities are not grouped. HSTS disabled by max-age=0, empty CSP and ineffective framing headers are reported as observations where applicable. HTTP 204/205 responses are excluded from HTML-specific checks, and non-finite or out-of-range durations are omitted. These are conservative capture interpretations, not a browser conformance assessment or proof of a vulnerability.
+
 ## Boundaries
 
 HAR files can contain secrets: inputs stay local; reports omit URL paths/queries, credentials, cookie names/values and bodies. Findings are observations, not vulnerability confirmation. TLS is one explicitly approved handshake, not an active scanning proxy.

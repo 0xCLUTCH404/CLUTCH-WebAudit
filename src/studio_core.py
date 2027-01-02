@@ -5,6 +5,7 @@ from email.message import Message
 import hashlib
 import ipaddress
 import math
+import re
 import socket
 import ssl
 from urllib.parse import urlsplit
@@ -18,16 +19,22 @@ COLS=("entry","origin","method","status","media","milliseconds","signal","detail
 
 
 def origin(url):
-    if not isinstance(url,str) or len(url)>8192 or any(ord(c)<32 or ord(c)==127 for c in url): raise ValueError("Invalid capture URL")
+    if not isinstance(url,str) or len(url)>8192 or url!=url.strip() or any(ord(c)<32 or ord(c)==127 for c in url): raise ValueError("Invalid capture URL")
     try:
         u=urlsplit(url); host=u.hostname
-        if u.scheme not in ("http","https") or not host or u.username or u.password: raise ValueError()
-        host=host.encode("idna").decode("ascii").lower()
+        if u.scheme not in ("http","https") or not host or u.username is not None or u.password is not None: raise ValueError()
         port=u.port
-        if not host or any(c in host for c in " \r\n\t") or len(host)>253: raise ValueError()
-        if ":" in host: host=f"[{host}]"
+        if port==0: raise ValueError()
+        if u.netloc.startswith("["):
+            if not re.fullmatch(r"\[[^\]]+\](?::[0-9]+)?",u.netloc) or "%" in host: raise ValueError()
+            host=f"[{ipaddress.IPv6Address(host).compressed}]"
+        else:
+            if ":" in u.netloc and not re.fullmatch(r"[^:]+:[0-9]+",u.netloc): raise ValueError()
+            host=host.encode("idna").decode("ascii").lower()
+            labels=(host[:-1] if host.endswith(".") else host).split(".")
+            if len(host)>253 or any(not re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?",label) for label in labels): raise ValueError()
         default=443 if u.scheme=="https" else 80
-        return f"{u.scheme}://{host}"+(f":{port}" if port and port!=default else "")
+        return f"{u.scheme}://{host}"+(f":{port}" if port is not None and port!=default else "")
     except (ValueError,UnicodeError) as exc: raise ValueError("Invalid HTTP(S) capture origin") from exc
 
 
@@ -62,7 +69,7 @@ def inspect(path):
         status=res.get("status")
         if type(status) is not int or status<0 or status>599: raise ValueError(f"Entry {i}: invalid HTTP status")
         duration=entry.get("time")
-        duration=round(duration,2) if isinstance(duration,(int,float)) and not isinstance(duration,bool) and math.isfinite(duration) and 0<=duration<=86400000 else None
+        duration=round(duration,2) if isinstance(duration,(int,float)) and not isinstance(duration,bool) and 0<=duration<=86400000 and math.isfinite(duration) else None
         headers=header_map(res.get("headers",[]))
         content=headers.get("Content-Type","").split(";",1)[0].strip().lower()
         # Restrict media labels to known classes instead of arbitrary header values.
@@ -75,14 +82,23 @@ def inspect(path):
             findings.append(dict(base,signal=rule,detail=detail))
         if status and status>=500: add("Server error","HTTP 5xx observed; investigate server logs.")
         if org.startswith("http://"): add("Plain HTTP","Capture used unencrypted HTTP; assess intended deployment.")
-        if org.startswith("https://") and status and not headers.get("Strict-Transport-Security"):
-            add("HSTS not observed","Review transport policy for this HTTPS origin; a single response is not a complete assessment.")
-        if media=="HTML" and 200<=status<300 and not headers.get("Content-Security-Policy"):
+        rules={f["rule"] for f in legacy.header_findings(org,status,headers)}
+        if status:
+            if "hsts-missing" in rules:
+                add("HSTS not observed","Review transport policy for this HTTPS origin; a single response is not a complete assessment.")
+            elif "hsts-inactive" in rules:
+                add("HSTS inactive","The observed HSTS header has no positive max-age directive; verify intended policy in context.")
+            if "nosniff-missing" in rules:
+                add("No nosniff observed","Review MIME sniffing policy in context.")
+        if "csp-missing" in rules:
             add("CSP not observed","Review browser content policy for rendered HTML.")
-        if media=="HTML" and 200<=status<300 and not headers.get("X-Frame-Options") and "frame-ancestors" not in headers.get("Content-Security-Policy","").lower():
-            add("Framing policy not observed","Review intended framing allowance.")
-        if status and headers.get("X-Content-Type-Options","").lower().strip()!="nosniff":
-            add("No nosniff observed","Review MIME sniffing policy in context.")
+        if media=="HTML" and 200<=status<300 and status not in (204,205):
+            xfo=any(value.strip().upper() in ("DENY","SAMEORIGIN") for value in headers.get_all("X-Frame-Options",[]))
+            # Inspect directive names, not substrings in URLs or other directive values.
+            frame=any(parts[0].lower()=="frame-ancestors" for policy in headers.get_all("Content-Security-Policy",[])
+                      for directive in re.split(r"[;,]",policy) if (parts:=directive.split()))
+            if not xfo and not frame:
+                add("Framing policy not observed","No recognized X-Frame-Options value or frame-ancestors directive was observed; review intended framing allowance.")
         for f in legacy.cookie_findings(headers):
             add(f["rule"],f["detail"])  # no cookie name or value exported
         malformed=legacy.audit_cookies(headers)["malformed_set_cookie"]
@@ -119,6 +135,7 @@ def compare(v):
 REVIEW_GUIDANCE = {
     "Plain HTTP": ("Review first", "Confirm which endpoints are intended to require protected transport and review the HTTPS redirect policy.", "Review a fresh authorized capture for intended HTTPS use; do not infer success from one response."),
     "HSTS not observed": ("Policy review", "Review HSTS deployment requirements and compatibility with the actual domain architecture.", "Compare HTTPS responses after the owner validates the policy."),
+    "HSTS inactive": ("Policy review", "Review the observed max-age directive and the intended HSTS deployment.", "Compare authorized HTTPS responses after the owner validates the policy; do not infer browser state from a capture alone."),
     "CSP not observed": ("Policy review", "Review the application's content security policy in the context of its rendered HTML and dependencies.", "Validate the owner-approved policy with a fresh capture and application regression tests."),
     "Framing policy not observed": ("Policy review", "Confirm which trusted contexts, if any, should embed the application before choosing a framing policy.", "Review the intended framing policy on the relevant HTML responses."),
     "No nosniff observed": ("Policy review", "Review response content types and the intended MIME sniffing policy.", "Compare response headers and correct content types in a fresh capture."),
@@ -200,14 +217,14 @@ def remediation_followup(v):
             eligible[org]["all"] += 1
             if status: eligible[org]["response"] += 1
             if org.startswith("https://") and status: eligible[org]["https"] += 1
-            if media=="HTML" and 200<=status<300: eligible[org]["html"] += 1
+            if media=="HTML" and 200<=status<300 and status not in (204,205): eligible[org]["html"] += 1
         for row in observations:
             affected[(row["origin"],row["signal"])].add(row["entry"])
         return eligible,affected
     a,old=summarize(v["baseline"]); b,new=summarize(v["current"])
     rows=[]
     for org,signal in sorted(old.keys()|new.keys()):
-        category={"HSTS not observed":"https","CSP not observed":"html","Framing policy not observed":"html","No nosniff observed":"response","Server error":"response"}.get(signal,"all")
+        category={"HSTS not observed":"https","HSTS inactive":"https","CSP not observed":"html","Framing policy not observed":"html","No nosniff observed":"response","Server error":"response"}.get(signal,"all")
         x,y=old.get((org,signal),set()),new.get((org,signal),set())
         n,m=a[org][category],b[org][category]
         # Cookie denominators are capture entries, never inferred cookie-policy eligibility.
